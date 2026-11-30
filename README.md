@@ -402,7 +402,12 @@ nicht verändert. Geprüft wird stündlich zusammen mit dem Zahlungsabgleich.
 
 Oben auf jeder Seite klappt „ⓘ So funktioniert …“ eine kurze Erklärung auf; **Hilfe** im Menü
 erklärt Ablauf, Begriffe und alle Seiten. Kleine **?**-Symbole und Tooltips an Knöpfen und
-Kennzeichen erklären einzelne Elemente. Kästen lassen sich per Klick auf ihre Überschrift auf-
+Kennzeichen erklären einzelne Elemente. Der Schalter **ⓘ Hilfe** (oben, am Handy unten in der Leiste) blendet an allen
+Knöpfen mit Erklärung ein ⓘ ein – antippen oder drüberfahren zeigt, was der Knopf tut, ohne ihn auszulösen.
+
+![Hilfe-Modus: Erklärung zu einem Knopf](docs/screenshots/hilfe-knoepfe.png)
+
+ Kästen lassen sich per Klick auf ihre Überschrift auf-
 und zuklappen; der Zustand wird je Seite im Browser gemerkt. Die Texte stehen zentral in
 `app/help.py`.
 

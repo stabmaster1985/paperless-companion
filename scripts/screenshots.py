@@ -344,6 +344,14 @@ def shoot(base: str) -> None:
             p.screenshot(path=OUT / f"{name}.png")
             p.close()
 
+        p = page(1280, 560)  # Info-Modus: Erklärung zu einem Knopf
+        p.goto(base + "/receipts")
+        p.click(".info-toggle-top")
+        p.locator(".rc-row .info-dot").first.click()
+        p.wait_for_timeout(200)
+        p.screenshot(path=OUT / "hilfe-knoepfe.png", clip={"x": 0, "y": 355, "width": 1280, "height": 205})
+        p.close()
+
         p = page(1280, 760)  # Rechnungen zu einer regelmäßigen Zahlung
         p.goto(base + "/recurring")
         href = p.locator('a[href*="recurring/invoices"][href*="zeitschrift"]').first.get_attribute("href")

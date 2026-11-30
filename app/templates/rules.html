@@ -168,7 +168,7 @@
           {% else %}Bisherige {{ pv.total }} passende Dokumente: <a href="{{ base }}matched" title="Ansehen">{{ pv.unchanged }} schon so abgelegt</a>,
             <a href="{{ base }}changed"><strong>{{ pv.changed|length }} abweichend</strong></a>,
             <a href="{{ base }}conflicts" class="{{ 'bad' if pv.conflicts }}">{{ pv.conflicts|length }} Widersprüche</a>{% endif %}
-          · <a class="button small" href="{{ base }}">Alle Dokumente ansehen</a></p>
+          · <a class="button small" href="{{ base }}" title="Alle Dokumente anzeigen, auf die diese Regel passen würde">Alle Dokumente ansehen</a></p>
         {% set groups = [('Anderer Absender – bitte prüfen' if trig == 'content' else 'Widersprüche', pv.conflicts, false),
                          ('Ohne Korrespondent – würde erkannt' if trig == 'content' else 'Abweichend', pv.changed, true)] %}
         {% for label, items, checked in groups if items %}
@@ -202,13 +202,13 @@
         {% if p.state == 'proposed' %}
         <button name="action" value="save" class="small" title="Auswahl übernehmen und Auswirkung neu berechnen">Änderungen speichern</button>
         <button name="action" value="approved" class="small primary" title="Regel zum Anlegen freigeben – es wird nichts in Paperless geschrieben">Freigeben</button>
-        <button name="action" value="dismissed" class="small">Verwerfen</button>
+        <button name="action" value="dismissed" class="small" title="Regelvorschlag verwerfen – er wird nicht mehr angeboten">Verwerfen</button>
         {% if p.edited %}<button name="action" value="proposed" class="small link" title="Eigene Änderungen verwerfen">auf Vorschlag zurücksetzen</button>{% endif %}
         {% elif p.state == 'approved' %}
         <button name="action" value="created" class="small primary" title="Du hast die Regel in Paperless angelegt">In Paperless angelegt</button>
-        <button name="action" value="proposed" class="small">Zurück zum Bearbeiten</button>
+        <button name="action" value="proposed" class="small" title="Regelvorschlag wieder bearbeiten">Zurück zum Bearbeiten</button>
         {% else %}
-        <button name="action" value="proposed" class="small">Wieder als Vorschlag</button>
+        <button name="action" value="proposed" class="small" title="Verworfenen Regelvorschlag wieder anbieten">Wieder als Vorschlag</button>
         {% endif %}
       </div>
     </form>

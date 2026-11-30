@@ -3,7 +3,7 @@
 {% block content %}
 <div class="head">
   <h1>Rechnungen</h1>
-  {% if firefly_enabled %}<form method="post" action="/payments/run" class="inline"><button class="small">Mit Firefly III abgleichen</button></form>{% endif %}
+  {% if firefly_enabled %}<form method="post" action="/payments/run" class="inline"><button class="small" title="Jetzt in Firefly nach Zahlungen zu offenen Rechnungen suchen – Vorschläge erscheinen hier">Mit Firefly III abgleichen</button></form>{% endif %}
 </div>
 {% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
 {% if matches %}
@@ -21,8 +21,8 @@
           <small>{{ m.counterparty or 'Buchung' }} – {{ m.description }}{{ txlinks(m.tx_group_id, m.tx_date) }}</small></td>
         <td class="hide-sm"><span class="badge {{ 'low' if m.score < 90 }}">{{ m.reasons }}</span></td>
         <td class="nowrap">
-          <form method="post" action="/payments/{{ m.id }}/accept" class="inline"><button class="small primary">{{ 'Als Teilzahlung' if m.reasons.startswith('Teilzahlung') else 'Bezahlt' }}</button></form>
-          <form method="post" action="/payments/{{ m.id }}/reject" class="inline"><button class="small link">passt nicht</button></form>
+          <form method="post" action="/payments/{{ m.id }}/accept" class="inline"><button class="small primary" title="Vorgeschlagene Buchung übernehmen – als Zahlung bzw. Teilzahlung; bezahlt ist die Rechnung, sobald die Summe stimmt">{{ 'Als Teilzahlung' if m.reasons.startswith('Teilzahlung') else 'Bezahlt' }}</button></form>
+          <form method="post" action="/payments/{{ m.id }}/reject" class="inline"><button class="small link" title="Vorschlag verwerfen – wird für diese Rechnung nicht mehr vorgeschlagen">passt nicht</button></form>
         </td>
       </tr>
     {% endfor %}
@@ -47,9 +47,9 @@
         <td class="hide-sm"><span class="badge">{{ r.reasons }}</span></td>
         <td class="nowrap">
           <form method="post" action="/documents/{{ i.document_id }}/refund" class="inline"><input type="hidden" name="action" value="accept-suggestion">
-            <input type="hidden" name="back" value="/invoices"><button class="small primary">Als Rückerstattung</button></form>
+            <input type="hidden" name="back" value="/invoices"><button class="small primary" title="Geldeingang als Rückerstattung zur Rechnung eintragen">Als Rückerstattung</button></form>
           <form method="post" action="/documents/{{ i.document_id }}/refund" class="inline"><input type="hidden" name="action" value="reject-suggestion">
-            <input type="hidden" name="back" value="/invoices"><button class="small link">passt nicht</button></form>
+            <input type="hidden" name="back" value="/invoices"><button class="small link" title="Vorschlag verwerfen – wird für diese Rechnung nicht mehr vorgeschlagen">passt nicht</button></form>
         </td>
       </tr>
     {% endfor %}
@@ -82,7 +82,7 @@
     <label class="check"><input type="checkbox" name="take_due" value="1" checked> neue Frist als Fälligkeit der Rechnung übernehmen</label>
     <label class="check"><input type="checkbox" name="link" value="1" checked> „gehört zu“ vormerken (Mahnung → Rechnung, übertragen unter „Für Paperless“)</label>
     <div class="actions">
-      <button class="small primary" name="action" value="apply">Der Rechnung zuordnen</button>
+      <button class="small primary" name="action" value="apply" title="Mahnung dieser Rechnung zuordnen – sie erscheint dann an der Rechnung">Der Rechnung zuordnen</button>
       <button class="small link" name="action" value="dismiss" title="Keine Mahnung bzw. nicht mehr anzeigen">ausblenden</button>
     </div>
   </form>
@@ -121,9 +121,9 @@
       <td class="hide-sm">{{ i.invoice_number or '–' }}</td>
       <td>
         {% if i.status == 'open' %}
-        <form method="post" action="/invoices/{{ i.id }}/paid" class="inline"><button class="small">Bezahlt</button></form>
+        <form method="post" action="/invoices/{{ i.id }}/paid" class="inline"><button class="small" title="Rechnung als bezahlt markieren (Datum heute) – wird für Paperless vorgemerkt">Bezahlt</button></form>
         {% else %}
-        <form method="post" action="/invoices/{{ i.id }}/open" class="inline"><button class="small link">wieder offen</button></form>
+        <form method="post" action="/invoices/{{ i.id }}/open" class="inline"><button class="small link" title="Rechnung wieder auf offen setzen">wieder offen</button></form>
         {% endif %}
       </td>
     </tr>

@@ -49,7 +49,7 @@
       <form method="post" action="/recurring/action" class="inline"><input type="hidden" name="action" value="cost">
         <input type="hidden" name="contract_id" value="{{ c.id }}"><input type="hidden" name="monthly" value="{{ s.monthly }}">
         <input type="hidden" name="amount" value="{{ s.last_amount }}"><input type="hidden" name="interval" value="{{ s.months }}">
-        <button class="small primary">Beitrag auf {{ s.last_amount|eur }} {{ s.rhythm }} setzen{% if s.months > 1 %} (= {{ s.monthly|eur }}/Monat){% endif %}</button></form>
+        <button class="small primary" title="Den Monatsbeitrag im Vertrag auf den Betrag der Abbuchungen setzen">Beitrag auf {{ s.last_amount|eur }} {{ s.rhythm }} setzen{% if s.months > 1 %} (= {{ s.monthly|eur }}/Monat){% endif %}</button></form>
       {% endif %}
       {{ dismiss('changed:' ~ s.key ~ ':' ~ s.last_amount) }}
     </div>
@@ -84,7 +84,7 @@
     Spenden, Umbuchungen), blende sie aus – einzeln oder mehrere angehakt.</p>
   <form method="post" action="/recurring/dismiss-many" id="hide-many" class="rec-hide-bar">
     <label class="check"><input type="checkbox" onchange="document.querySelectorAll('input[form=hide-many]').forEach((c) => { c.checked = this.checked; })"> alle</label>
-    <button class="small">Angehakte ausblenden</button>
+    <button class="small" title="Angehakte Einträge ausblenden – keine Hinweise mehr dazu (unter „Alle erkannten“ weiter sichtbar)">Angehakte ausblenden</button>
     <small class="muted">ausgeblendete kommen nicht wieder; über „Alle erkannten regelmäßigen Zahlungen“ bleiben sie sichtbar</small>
   </form>
   {% for s in data.unknown %}
@@ -100,7 +100,7 @@
           {% for c in contracts %}<option value="{{ c.id }}">{{ c.label }}{% if c.provider and c.name %} ({{ c.provider }}){% endif %}{% if c.document_id %} · #{{ c.document_id }}{% else %} · Abo{% endif %}</option>{% endfor %}
         </select>
         <input name="doc_id" inputmode="numeric" placeholder="Paperless-ID" title="oder Paperless-ID des Vertragsdokuments" aria-label="Paperless-ID des Vertrags" class="rec-id">
-        <button class="small">Zuordnen</button>
+        <button class="small" title="Diese regelmäßige Zahlung dem gewählten Vertrag bzw. dem Dokument mit der Paperless-ID zuordnen">Zuordnen</button>
       </form>
       <div class="receipt-search rec-docsearch" data-url="/recurring/doc-search?key={{ s.key|urlencode }}&">
         <input type="search" placeholder="Vertragsdokument suchen: Titel, Absender …" aria-label="Vertragsdokument suchen"

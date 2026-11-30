@@ -3,7 +3,7 @@
 {% block content %}
 <div class="head">
   <h1>Serien</h1>
-  <form method="post" action="/series/refresh" class="inline"><button class="small">Serien neu berechnen</button></form>
+  <form method="post" action="/series/refresh" class="inline"><button class="small" title="Wiederkehrende Dokumente (Abschläge, Lohnabrechnungen …) neu gruppieren">Serien neu berechnen</button></form>
 </div>
 {% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
 <p class="muted">Wiederkehrende Dokumente – gleicher Absender, gleicher Betreff (Titel ohne Monat, Jahr und Zahlen). Aus den schon
@@ -26,7 +26,7 @@
     <div class="series-actions">
       {% if c %}<a class="button small primary" href="/paperless-changes?series={{ sc.id }}#metadata">{{ c.docs }} {{ 'Dokument' if c.docs == 1 else 'Dokumente' }} mit offenen Vorschlägen</a>
       {% else %}<small class="muted">nichts offen</small>{% endif %}
-      <a class="small" href="/series/{{ sc.id }}">Dokumente und Regel-Vorlage</a>
+      <a class="small" href="/series/{{ sc.id }}" title="Alle Dokumente der Serie und eine Vorlage für eine Paperless-Regel anzeigen">Dokumente und Regel-Vorlage</a>
     </div>
   </article>
   {% endfor %}

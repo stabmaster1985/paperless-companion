@@ -35,7 +35,7 @@
       <label class="field"><span>Vertrag endet am</span><input type="date" name="effective" value="{{ item.effective.isoformat() if item.effective }}"></label>
     </div>
     <div class="actions">
-      <button class="small primary" name="action" value="apply">Als gekündigt markieren</button>
+      <button class="small primary" name="action" value="apply" title="Vertrag als gekündigt eintragen – dann gibt es keine Kündigungserinnerung mehr (nur im Companion)">Als gekündigt markieren</button>
       <button class="small link" name="action" value="dismiss" title="Keine Kündigungsbestätigung bzw. nicht mehr anzeigen">ausblenden</button>
     </div>
   </form>
@@ -151,7 +151,7 @@ function reserveToggle(on) {
           <summary class="small" title="Du hast gekündigt? Hier eintragen – nur im Companion">Kündigung eintragen …</summary>
           <form method="post" action="/contracts/{{ c.id }}/cancelled" class="cancel-pop-form">
             <label class="field"><span>Gekündigt am</span><input type="date" name="cancelled_on" value="{{ today.isoformat() }}"></label>
-            <button class="small primary">Als gekündigt markieren</button>
+            <button class="small primary" title="Vertrag als gekündigt eintragen – dann gibt es keine Kündigungserinnerung mehr (nur im Companion)">Als gekündigt markieren</button>
           </form>
         </details>
         {% endif %}

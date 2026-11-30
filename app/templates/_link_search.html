@@ -8,7 +8,7 @@
       <small class="muted">{{ d.correspondent or 'ohne Korrespondent' }} · {{ d.created|d }} · #{{ d.id }}</small></span>
     <form method="post" action="/documents/{{ doc.id }}/links" class="inline">
       <input type="hidden" name="action" value="add"><input type="hidden" name="target" value="{{ d.id }}">
-      <button class="small">Verknüpfen</button>
+      <button class="small" title="Die beiden Dokumente miteinander verknüpfen („gehört zu“) – wird für Paperless vorgemerkt, nicht sofort übertragen">Verknüpfen</button>
     </form>
   </li>
   {% endfor %}
@@ -16,7 +16,7 @@
 {% elif q.strip().lstrip('#').isdigit() %}
 <form method="post" action="/documents/{{ doc.id }}/links" class="inline">
   <input type="hidden" name="action" value="add"><input type="hidden" name="target" value="{{ q.strip().lstrip('#') }}">
-  <small class="muted">#{{ q.strip() }} steht nicht im Companion –</small> <button class="small">aus Paperless holen und verknüpfen</button>
+  <small class="muted">#{{ q.strip() }} steht nicht im Companion –</small> <button class="small" title="Das Dokument ist noch nicht im Companion: aus Paperless einlesen und dann verknüpfen (vorgemerkt)">aus Paperless holen und verknüpfen</button>
 </form>
 {% else %}
 <small class="muted">Nichts gefunden. Tipp: ein Wort aus dem Titel, der Absender oder die Paperless-ID.</small>

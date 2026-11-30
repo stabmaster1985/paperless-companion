@@ -17,7 +17,7 @@
 <div class="notice warn">{{ unresolved_tags[0] }} Dokumente tragen Tags nur als Nummer ({{ unresolved_tags[1]|join(', ') }}), weil der Paperless-Benutzer des Companion
   diese Tags nicht sehen darf. Gib ihm in Paperless das Recht „Anzeigen“ für die Tags (z.B. mit dem Skript <code>paperless_grant_view.py</code>, siehe Hilfe/README)
   und lies dann den Archiv-Index neu ein – die Nummern werden automatisch durch die Namen ersetzt.
-  <form method="post" action="/settings/reindex" class="inline"><input type="hidden" name="back" value="{{ request.url.path }}"><button class="small">Archiv-Index neu einlesen</button></form>
+  <form method="post" action="/settings/reindex" class="inline"><input type="hidden" name="back" value="{{ request.url.path }}"><button class="small" title="Titel, Tags und Felder aller Dokumente neu aus Paperless lesen (ändert in Paperless nichts)">Archiv-Index neu einlesen</button></form>
   <br><small>Solange bleiben diese Nummern bei Vorschlägen außen vor.</small></div>
 {% endif %}
 
@@ -101,7 +101,7 @@
     {% if kind == 'title' and it.current %}<button type="button" class="small"
       onclick="const f = this.closest('.sugg-edit').querySelector('input[name$=_value]'); f.value = this.dataset.current; f.focus();"
       data-current="{{ it.current }}" title="Jetzigen Titel ins Feld übernehmen, um ihn anzupassen">jetzigen einsetzen</button>{% endif %}
-    <button type="submit" class="small primary" name="edit" value="{{ gid }}" formaction="/paperless-changes/edit">So vormerken</button>
+    <button type="submit" class="small primary" name="edit" value="{{ gid }}" formaction="/paperless-changes/edit" title="Diese Werte für Paperless vormerken – übertragen wird erst, wenn du es auslöst">So vormerken</button>
     <button type="button" class="small link" onclick="toggleBox(this.closest('.sugg-edit'), false)">Abbrechen</button>
     {% if kind == 'tag' %}<small class="muted">Der vorgeschlagene Tag wird dabei verworfen; ein neuer Name wird beim Übertragen als Tag angelegt.</small>
     {% elif kind in ('correspondent', 'document_type') %}<small class="muted">Nur vorhandene {{ 'Korrespondenten' if kind == 'correspondent' else 'Dokumenttypen' }}.</small>{% endif %}
@@ -210,7 +210,7 @@
   {% if ms.last_error %}<p class="bad"><small>Letzter Fehler: {{ ms.last_error }}</small></p>{% endif %}
   {% if ms.analyzed_without or ms.error %}
   <form method="post" action="/paperless-changes/meta-backfill" class="inline" onsubmit="return confirm('{{ ms.analyzed_without + ms.error }} Dokumente für Vorschläge einreihen? Mit AI etwa eine Minute je Dokument auf der CPU – die Warteschlange lässt sich jederzeit anhalten.')">
-    <button class="small">Für {{ ms.analyzed_without + ms.error }} analysierte Dokumente Vorschläge erstellen</button>
+    <button class="small" title="Für bereits analysierte Dokumente ohne Metadaten-Vorschlag Vorschläge erstellen lassen – nur Vorschläge, nichts wird übertragen">Für {{ ms.analyzed_without + ms.error }} analysierte Dokumente Vorschläge erstellen</button>
   </form>
   {% endif %}
 </div>

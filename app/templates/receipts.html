@@ -101,7 +101,7 @@
     {% endif %}
     {% if r.decided or r.state == 'ignored' %}
     <form method="post" action="/receipts/{{ r.id }}/reopen" class="inline"><input type="hidden" name="state" value="{{ state }}">
-      <button class="small link">wieder öffnen</button></form>
+      <button class="small link" title="Entscheidung zurücknehmen – die Buchung ist wieder offen">wieder öffnen</button></form>
     {% endif %}
     {% endif %}
   </div>
@@ -121,7 +121,7 @@
 {% block content %}
 <div class="head">
   <h1>Belege</h1>
-  {% if settings.firefly_enabled %}<form method="post" action="/receipts/run" class="inline"><button class="small">Jetzt prüfen</button></form>{% endif %}
+  {% if settings.firefly_enabled %}<form method="post" action="/receipts/run" class="inline"><button class="small" title="Jetzt in Firefly die Abbuchungen laden und Belege dazu suchen">Jetzt prüfen</button></form>{% endif %}
 </div>
 {% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
 <p class="muted">Abbuchungen aus Firefly III ab {{ '%.0f'|format(settings.receipts_min_amount) }} € der letzten {{ settings.receipts_lookback_days }} Tage,
@@ -179,7 +179,7 @@
   {% if ignored %}
   <ul class="plain">
     {% for name in ignored %}
-    <li>{{ name }} <form method="post" action="/receipts-unignore" class="inline"><input type="hidden" name="name" value="{{ name }}"><button class="small link">wieder prüfen</button></form></li>
+    <li>{{ name }} <form method="post" action="/receipts-unignore" class="inline"><input type="hidden" name="name" value="{{ name }}"><button class="small link" title="Empfänger nicht mehr ausblenden – seine Buchungen erscheinen wieder">wieder prüfen</button></form></li>
     {% endfor %}
   </ul>
   {% else %}<p class="muted">Noch keine. Nutze „Empfänger ausblenden“ z.B. für Supermarkt, Tankstelle oder Bargeldabhebungen.</p>{% endif %}

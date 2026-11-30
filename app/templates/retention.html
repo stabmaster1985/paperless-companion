@@ -5,7 +5,7 @@
 {% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
 <div class="muted">
   Archiv-Index: {{ indexed }} Dokumente · zuletzt abgeglichen {{ last_index[:16].replace('T', ' ') ~ ' (UTC)' if last_index else 'noch nie' }}
-  <form method="post" action="/retention/index" class="inline"><button class="small link">jetzt abgleichen</button></form>
+  <form method="post" action="/retention/index" class="inline"><button class="small link" title="Archiv-Index neu aus Paperless lesen, damit die Fristen auf aktuellen Daten beruhen">jetzt abgleichen</button></form>
 </div>
 
 <h2>Löschbar ({{ overview.due|length }})</h2>
@@ -26,11 +26,11 @@
     </tbody>
   </table></div>
   <div class="actions">
-    <button name="action" value="tag" onclick="return confirm('Ausgewählte Dokumente in Paperless mit dem Tag markieren?')">In Paperless als „{{ settings.retention_tag }}“ markieren</button>
-    <button name="action" value="hold">Dauerhaft behalten</button>
+    <button name="action" value="tag" onclick="return confirm('Ausgewählte Dokumente in Paperless mit dem Tag markieren?')" title="Angehakte Dokumente in Paperless mit dem Tag markieren – schreibt nach Paperless, löscht nichts">In Paperless als „{{ settings.retention_tag }}“ markieren</button>
+    <button name="action" value="hold" title="Angehakte Dokumente nie zur Löschung vorschlagen (nur im Companion)">Dauerhaft behalten</button>
     {% if settings.retention_delete_enabled %}
       <input type="text" name="confirm" placeholder="LÖSCHEN eintippen" class="confirm-input" autocomplete="off">
-      <button name="action" value="delete" class="danger">In Paperless löschen</button>
+      <button name="action" value="delete" class="danger" title="Angehakte Dokumente in Paperless endgültig löschen – nur mit „LÖSCHEN“ im Feld daneben">In Paperless löschen</button>
     {% endif %}
   </div>
   {% if not settings.retention_delete_enabled %}
@@ -92,7 +92,7 @@
       </td>
       <td>{{ MATCH[r.match_type] }} = {{ r.match_value if r.match_type != 'kind' else KINDS.get(r.match_value, r.match_value) }}</td>
       <td class="nowrap">{% if r.years == 0 %}dauerhaft{% else %}{{ r.years }} Jahre<br><small>{{ BASIS[r.basis] }}</small>{% endif %}</td>
-      <td><form method="post" action="/retention/rules/{{ r.id }}/delete" class="inline"><button class="small link">entfernen</button></form></td>
+      <td><form method="post" action="/retention/rules/{{ r.id }}/delete" class="inline"><button class="small link" title="Diese Aufbewahrungsregel entfernen">entfernen</button></form></td>
     </tr>
   {% endfor %}
   </tbody>

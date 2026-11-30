@@ -28,7 +28,7 @@
   <div class="actions">
     {% if version.enabled %}<form method="post" action="/system/version-check" class="inline"><button class="small">Jetzt prüfen</button></form>{% endif %}
     {% if settings.update_webhook_url %}
-      <button class="small {{ 'primary' if version.status == 'update' }}" id="update-btn" data-from="{{ cur.commit or '' }}">▶ Jetzt aktualisieren</button>
+      <button class="small {{ 'primary' if version.status == 'update' }}" id="update-btn" data-from="{{ cur.commit or '' }}" title="Update starten: der Companion holt die neue Version und startet neu (dauert etwa eine Minute)">▶ Jetzt aktualisieren</button>
     {% else %}
       <span class="muted">Für einen Update-Knopf: n8n-Workflow <code>n8n/paperless-companion-update.json</code> importieren und <code>UPDATE_WEBHOOK_URL</code> setzen.</span>
     {% endif %}
@@ -80,10 +80,10 @@ document.getElementById('update-btn').addEventListener('click', async (e) => {
   <div class="actions">
     {% if overview.index_known_type %}
     <form method="post" action="/system/analyze-known-types" class="inline" onsubmit="return confirm('{{ overview.index_known_type }} Dokumente analysieren? Mit AI kann das auf der CPU einige Zeit dauern – die Warteschlange lässt sich jederzeit anhalten.')">
-      <button class="small primary">{{ overview.index_known_type }} Dokumente mit passendem Dokumenttyp analysieren</button>
+      <button class="small primary" title="Dokumente, deren Paperless-Dokumenttyp einer Art zugeordnet ist, zur Auswertung einreihen">{{ overview.index_known_type }} Dokumente mit passendem Dokumenttyp analysieren</button>
     </form>
     {% endif %}
-    <a class="button small" href="/documents?view=index">Nur-Index-Dokumente gezielt auswählen</a>
+    <a class="button small" href="/documents?view=index" title="Unter „Dokumente“ gezielt Dokumente zur Auswertung auswählen">Nur-Index-Dokumente gezielt auswählen</a>
   </div>
 </section>
 
@@ -104,8 +104,8 @@ setInterval(async () => {
     <p>{{ settings.paperless_url }}</p>
     {% if paperless_status.ok %}<p class="ok">✔ verbunden{% if paperless_status.version %} · Paperless {{ paperless_status.version }}{% endif %}{% if paperless_status.api_version %} · API v{{ paperless_status.api_version }}{% endif %}</p>{% else %}<p class="bad">✘ {{ paperless_status.error }}</p>{% endif %}
     <p class="muted">Letzte Synchronisation: {{ last_sync[:19].replace('T', ' ') if last_sync else 'noch nie' }} (UTC)</p>
-    <form method="post" action="/system/sync" class="inline" title="Neue und geänderte Dokumente aus Paperless holen"><button class="small">Jetzt synchronisieren</button></form>
-    <form method="post" action="/settings/reindex" class="inline" title="Metadaten (Titel, Tags, Korrespondent, Typ) aller Dokumente neu aus Paperless lesen – z.B. nach geänderten Leserechten. Analysiert nichts neu."><input type="hidden" name="back" value="{{ request.url.path }}"><button class="small">Archiv-Index neu einlesen</button></form>
+    <form method="post" action="/system/sync" class="inline" title="Neue und geänderte Dokumente aus Paperless holen"><button class="small" title="Neue und geänderte Dokumente jetzt aus Paperless holen">Jetzt synchronisieren</button></form>
+    <form method="post" action="/settings/reindex" class="inline" title="Metadaten (Titel, Tags, Korrespondent, Typ) aller Dokumente neu aus Paperless lesen – z.B. nach geänderten Leserechten. Analysiert nichts neu."><input type="hidden" name="back" value="{{ request.url.path }}"><button class="small" title="Titel, Tags und Felder aller Dokumente neu aus Paperless lesen (ändert in Paperless nichts)">Archiv-Index neu einlesen</button></form>
   </div>
 
   <div class="card">
@@ -122,12 +122,12 @@ setInterval(async () => {
       {% if llm_error_count %}
       <p class="muted">{{ llm_error_count }} {{ 'Dokument wurde' if llm_error_count == 1 else 'Dokumente wurden' }} bisher nur mit Regeln analysiert (AI nicht erreichbar oder außerhalb der AI-Zeiten).
         Die AI-Abfrage wird automatisch nachgeholt, sobald die AI bereit ist.</p>
-      <form method="post" action="/system/retry-llm" class="inline"><button class="small">Jetzt mit AI neu analysieren</button></form>
+      <form method="post" action="/system/retry-llm" class="inline"><button class="small" title="Dokumente, die nur mit Regeln ausgewertet wurden, jetzt mit dem AI-Modell nachholen">Jetzt mit AI neu analysieren</button></form>
       {% endif %}
       <p class="muted">Zusammenfassungen: {{ {'off': 'aus', 'manual': 'nur per Knopf', 'new': 'automatisch für neue Dokumente'}[settings.summary_mode] }}</p>
       {% if settings.summary_mode != 'off' %}
       <form method="post" action="/system/summaries" class="inline" onsubmit="return confirm('Alle Dokumente ohne Zusammenfassung einreihen? Das kann auf der CPU viele Stunden dauern.')">
-        <button class="small">Alle ohne Zusammenfassung einreihen</button>
+        <button class="small" title="Für alle Dokumente ohne Zusammenfassung eine erstellen lassen (dauert, läuft im Hintergrund)">Alle ohne Zusammenfassung einreihen</button>
       </form>
       {% endif %}
     {% endif %}
@@ -179,12 +179,12 @@ setInterval(async () => {
     <p class="muted">Analysiert: {{ counts.get('done', 0) }} · nur im Index: {{ counts.get('skipped', 0) }} · Fehler: {{ counts.get('error', 0) }}</p>
     <div class="actions">
       {% if queue_paused %}
-      <form method="post" action="/system/queue/resume" class="inline"><button class="small primary">Fortsetzen</button></form>
+      <form method="post" action="/system/queue/resume" class="inline"><button class="small primary" title="Warteschlange wieder abarbeiten">Fortsetzen</button></form>
       {% else %}
-      <form method="post" action="/system/queue/pause" class="inline"><button class="small">Anhalten</button></form>
+      <form method="post" action="/system/queue/pause" class="inline"><button class="small" title="Warteschlange anhalten – nichts geht verloren">Anhalten</button></form>
       {% endif %}
       {% if counts.get('queued', 0) or summaries_queued %}
-      <form method="post" action="/system/queue/clear" class="inline" onsubmit="return confirm('Alle wartenden Analysen und Zusammenfassungen zurücknehmen? Bereits ermittelte Werte bleiben erhalten.')"><button class="small">Warteschlange leeren</button></form>
+      <form method="post" action="/system/queue/clear" class="inline" onsubmit="return confirm('Alle wartenden Analysen und Zusammenfassungen zurücknehmen? Bereits ermittelte Werte bleiben erhalten.')"><button class="small" title="Alle wartenden Auswertungen entfernen – die Dokumente bleiben, werden aber nicht ausgewertet">Warteschlange leeren</button></form>
       {% endif %}
     </div>
     {% if counts.get('error', 0) %}
@@ -192,17 +192,17 @@ setInterval(async () => {
       <summary>{{ counts.get('error', 0) }} Analysen mit Fehler – häufigste Gründe</summary>
       <ul class="plain">{% for reason, n in error_reasons %}<li><small><strong>{{ n }}×</strong> {{ (reason or 'ohne Meldung')[:200] }}</small></li>{% endfor %}</ul>
     </details>
-    <form method="post" action="/system/retry-errors" class="inline"><button class="small">Fehlerhafte neu analysieren</button></form>
+    <form method="post" action="/system/retry-errors" class="inline"><button class="small" title="Dokumente mit Auswertungsfehler erneut einreihen">Fehlerhafte neu analysieren</button></form>
     {% endif %}
     {% if worker.last_error %}<p class="bad">Letzter Fehler: {{ worker.last_error }}</p>{% endif %}
     <p class="muted">Erkennung: Version {{ analysis_version }}{% if outdated_count %} · {{ outdated_count }} nicht bestätigte {{ 'Dokument wurde' if outdated_count == 1 else 'Dokumente wurden' }} mit einer älteren Version analysiert{% endif %}</p>
     {% if outdated_count %}
-    <form method="post" action="/system/reanalyze-outdated" class="inline"><button class="small">Mit aktueller Erkennung neu analysieren</button></form>
+    <form method="post" action="/system/reanalyze-outdated" class="inline"><button class="small" title="Mit einer älteren Erkennung ausgewertete Dokumente neu auswerten – bestätigte Werte bleiben">Mit aktueller Erkennung neu analysieren</button></form>
     {% endif %}
     <p class="muted">Weitere Dokumente gezielt analysieren: unter <a href="/documents?view=index">Dokumente → Nur Index</a> nach Tag, Typ, Zeitraum oder IDs filtern.</p>
     <form method="post" action="/system/import" class="inline-form">
       <input type="number" name="doc_id" placeholder="Paperless-ID" required>
-      <button class="small">Dokument einlesen</button>
+      <button class="small" title="Ein einzelnes Dokument per Paperless-ID sofort einlesen">Dokument einlesen</button>
     </form>
   </div>
 
@@ -210,7 +210,7 @@ setInterval(async () => {
     <h2>Erinnerungen</h2>
     <p>Kanäle: {{ channels|join(', ') if channels else 'keine konfiguriert' }}</p>
     <p class="muted">Täglich ab {{ settings.reminder_hour }}:00 Uhr, Vorlauf {{ settings.reminder_days }} Tage</p>
-    <form method="post" action="/system/test-notification" class="inline"><button class="small">Test senden</button></form>
+    <form method="post" action="/system/test-notification" class="inline"><button class="small" title="Testnachricht über den eingerichteten Benachrichtigungsweg senden">Test senden</button></form>
     <form method="post" action="/system/reminders" class="inline"><button class="small">Jetzt prüfen</button></form>
   </div>
 

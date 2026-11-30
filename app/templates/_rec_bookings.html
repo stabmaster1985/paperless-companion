@@ -9,9 +9,9 @@
     <input type="hidden" name="key" value="{{ s.key }}"><input type="hidden" name="back" value="{{ back }}">
     <div class="rec-book-tools">
       <button type="button" class="small link" onclick="recPick(this, 'odd')" title="Alle Buchungen anhaken, deren Betrag vom häufigsten Betrag abweicht">abweichende Beträge anhaken</button>
-      <button type="button" class="small link" onclick="recPick(this, 'all')">alle</button>
-      <button type="button" class="small link" onclick="recPick(this, 'none')">keine</button>
-      <button class="small" name="op" value="exclude">Angehakte herausnehmen (<span class="rec-n">0</span>)</button>
+      <button type="button" class="small link" onclick="recPick(this, 'all')" title="Alle Buchungen der Liste anhaken">alle</button>
+      <button type="button" class="small link" onclick="recPick(this, 'none')" title="Alle Haken entfernen">keine</button>
+      <button class="small" name="op" value="exclude" title="Angehakte Buchungen gehören nicht mehr zu dieser Zahlung bzw. diesem Vertrag – auf der Belegseite sind sie wieder offen. Rückgängig: „wieder aufnehmen“">Angehakte herausnehmen (<span class="rec-n">0</span>)</button>
       <a class="button small" href="/recurring/invoices?key={{ s.key|urlencode }}&amp;back={{ (back or '/recurring')|urlencode }}"
          title="Zu jeder Abbuchung die passende Rechnung suchen (gleicher Absender und Betrag)">Rechnungen zuordnen</a>
     </div>
@@ -21,7 +21,7 @@
       <span class="muted"><small>oder</small></span>
       <select name="contract_id" aria-label="Vertrag für die angehakten Buchungen"><option value="">Vertrag wählen …</option>
         {% for c in all_contracts() %}<option value="{{ c.id }}">{{ c.label }}{{ ' (Abo)' if c.virtual }}</option>{% endfor %}</select>
-      <button class="small" name="op" value="split-contract">diesem Vertrag zuordnen</button>
+      <button class="small" name="op" value="split-contract" title="Angehakte Buchungen dem links gewählten Vertrag/Abo zuordnen (sie bleiben auch bei neuen Erkennungsläufen dort)">diesem Vertrag zuordnen</button>
     </div>
     <table class="list compact"><tbody>
       {% for b in s.bookings %}{% set i = s.amounts|length - loop.index %}
@@ -36,7 +36,7 @@
       {% endfor %}
       {% for e in ex %}<tr class="rec-excluded"><td></td><td class="nowrap">{{ e.date[8:10] }}.{{ e.date[5:7] }}.{{ e.date[:4] }}</td><td class="nowrap">{{ e.amount|eur }}</td>
         <td><small class="muted">ausgenommen{% if e.description %} · {{ e.description }}{% endif %}</small></td><td class="nowrap">{% if e.group_id %}{{ txlinks(e.group_id, e.date) }}{% endif %}</td>
-        <td><button class="small link" name="include_one" value="{{ e.tx_id }}">wieder aufnehmen</button></td></tr>{% endfor %}
+        <td><button class="small link" name="include_one" value="{{ e.tx_id }}" title="Herausgenommene Buchung wieder zu dieser Zahlung bzw. diesem Vertrag zählen">wieder aufnehmen</button></td></tr>{% endfor %}
     </tbody></table>
   </form>
   <small class="muted">Passen ein paar Buchungen nicht (z.B. Einzelkäufe beim selben Empfänger)? Anhaken und herausnehmen – sie gehören dann

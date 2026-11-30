@@ -173,6 +173,8 @@ GLOSSARY: list[tuple[str, str]] = [
     ("AI-Zeitfenster", "Wenn eingestellt, fragt die App die lokale AI nur in diesen Stunden; Regeln laufen immer."),
     ("Warteschlange", "Analysen, Zusammenfassungen und Metadaten-Vorschläge laufen nacheinander im Hintergrund und lassen sich unter System anhalten."),
     ("Vorgang", "Eine Sammlung zusammengehöriger Dokumente mit Notizen und Fristen."),
+    ("ⓘ Hilfe-Modus", "Der Knopf „ⓘ Hilfe“ oben (am Handy unten) blendet an Knöpfen ein ⓘ ein. Antippen oder Drüberfahren "
+                      "zeigt, was der Knopf tut – ohne ihn auszulösen. Ausschalten mit demselben Knopf; der Browser merkt es sich."),
 ]
 
 STEPS: list[tuple[str, str]] = [

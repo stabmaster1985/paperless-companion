@@ -58,7 +58,7 @@
   </div>
   <label class="field wide"><span>Notizen</span><textarea name="notes" rows="2">{{ c.notes or '' }}</textarea></label>
   <div class="actions"><button class="primary" name="action" value="save">Speichern</button>
-    <button class="small link" name="action" value="delete" formnovalidate onclick="return confirm('„{{ c.label }}“ löschen? Die Dokumente bleiben, nur dieser Eintrag geht.')">{{ 'Eintrag' if c.is_notice else 'Abo' }} löschen</button></div>
+    <button class="small link" name="action" value="delete" formnovalidate onclick="return confirm('„{{ c.label }}“ löschen? Die Dokumente bleiben, nur dieser Eintrag geht.')" title="Diesen Eintrag im Companion löschen – Dokumente in Paperless bleiben, Zuordnungen der Abbuchungen gehen verloren">{{ 'Eintrag' if c.is_notice else 'Abo' }} löschen</button></div>
 </form>
 
 {% if series %}
@@ -68,8 +68,8 @@
   <p><strong>{{ s.payee }}</strong> · {{ s.rhythm }} · zuletzt {{ s.last_date|d }} über {{ s.last_amount|eur }} · nächste um den {{ s.next_date|d }}</p>
   {{ bookings(s, back='/contracts/' ~ c.id, open=true) }}
   {% endfor %}
-  <p><a class="button small" href="/contracts/{{ c.id }}/bookings">Weitere Buchungen suchen und zuordnen</a>
-    {% for s in series %}<a class="button small" href="/recurring/invoices?key={{ s.key|urlencode }}&amp;back={{ ('/contracts/' ~ c.id)|urlencode }}">Rechnungen zuordnen{% if series|length > 1 %} ({{ s.amounts|length }} Buchungen){% endif %}</a> {% endfor %}</p>
+  <p><a class="button small" href="/contracts/{{ c.id }}/bookings" title="In Firefly nach weiteren Abbuchungen suchen (Text, Betrag, Kategorie …) und sie diesem Eintrag zuordnen">Weitere Buchungen suchen und zuordnen</a>
+    {% for s in series %}<a class="button small" href="/recurring/invoices?key={{ s.key|urlencode }}&amp;back={{ ('/contracts/' ~ c.id)|urlencode }}" title="Zu jeder Abbuchung die passende Rechnung vorschlagen bzw. suchen und gesammelt bestätigen">Rechnungen zuordnen{% if series|length > 1 %} ({{ s.amounts|length }} Buchungen){% endif %}</a> {% endfor %}</p>
 </section>
 {% else %}
 <p class="muted">Noch keine Abbuchungen erkannt. Unter <a href="/recurring">Regelmäßige Zahlungen</a> „Jetzt aus Firefly erkennen“ – der

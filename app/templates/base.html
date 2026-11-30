@@ -49,12 +49,14 @@
     <input type="search" name="q" placeholder="Suchen …" title="Titel, Absender, Dateiname oder Paperless-ID" aria-label="Dokumente suchen"
       value="{{ request.query_params.get('q', '') if path == '/documents' else '' }}">
   </form>
+  <button type="button" class="info-toggle info-toggle-top small" aria-pressed="false" title="Erklärungen einblenden: neben Knöpfen erscheint ein ⓘ – antippen oder drüberfahren zeigt, was der Knopf tut">ⓘ Hilfe</button>
 </header>
 <nav class="bottom-nav" aria-label="Schnellzugriff">
   <a href="/" class="{{ 'active' if path == '/' }}"><span class="ico">⌂</span>Übersicht</a>
   <a href="/inbox" class="{{ 'active' if path.startswith('/inbox') }}"><span class="ico">✉</span>Inbox{% if inbox_count %}<span class="pill">{{ inbox_count }}</span>{% endif %}</a>
   <a href="/paperless-changes" class="{{ 'active' if path.startswith('/paperless-changes') or path.startswith('/review') }}"><span class="ico">⇄</span>Paperless{% if outgoing_count %}<span class="pill">{{ outgoing_count }}</span>{% endif %}</a>
   <a href="/receipts" class="{{ 'active' if path.startswith('/receipts') }}"><span class="ico">€</span>Belege{% if receipts_missing %}<span class="pill">{{ receipts_missing }}</span>{% endif %}</a>
+  <button type="button" class="info-toggle" aria-pressed="false" title="Erklärungen einblenden: neben Knöpfen erscheint ein ⓘ – antippen zeigt, was der Knopf tut"><span class="ico">ⓘ</span><span class="info-toggle-label">Hilfe</span></button>
   <details class="more">
     <summary><span class="ico">☰</span>Mehr{% if update_available %}<span class="pill">!</span>{% endif %}</summary>
     <div class="more-sheet">
@@ -74,8 +76,8 @@
   <summary title="Kurze Erklärung zu dieser Seite ein- und ausblenden">ⓘ So funktioniert „{{ ph[0] }}“</summary>
   <div>{% for para in ph[1] %}<p>{{ para|safe }}</p>{% endfor %}
     <p><a href="/help">Alle Hilfethemen</a> · Kästen lassen sich per Klick auf ihre Überschrift auf- und zuklappen:
-      <button type="button" class="link small" data-collapse-all="1">alle zuklappen</button> /
-      <button type="button" class="link small" data-collapse-all="0">alle aufklappen</button></p></div>
+      <button type="button" class="link small" data-collapse-all="1" title="Alle Kästen dieser Seite zuklappen (wird im Browser gemerkt)">alle zuklappen</button> /
+      <button type="button" class="link small" data-collapse-all="0" title="Alle Kästen dieser Seite aufklappen">alle aufklappen</button></p></div>
 </details>
 <script>
 // Aufgeklappt/zugeklappt je Seite merken (nur in diesem Browser)
@@ -87,5 +89,6 @@
 </main>
 <script src="/static/collapse.js?v={{ asset_v }}" defer></script>
 <script src="/static/docview.js?v={{ asset_v }}" defer></script>
+<script src="/static/infotips.js?v={{ asset_v }}" defer></script>
 </body>
 </html>

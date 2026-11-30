@@ -16,10 +16,10 @@
 <form method="post" action="/recurring/invoices" id="si-form">
   <input type="hidden" name="key" value="{{ s.key }}"><input type="hidden" name="back" value="{{ back }}">
   <div class="actions bulk-bar">
-    <button class="primary" id="si-go">Angehakte bestätigen (<span id="si-n">0</span>)</button>
-    {% if open %}<button type="button" class="small" onclick="siPick('sure')">nur sichere Vorschläge</button>
-    <button type="button" class="small" onclick="siPick('all')">alle Vorschläge</button>{% endif %}
-    <button type="button" class="small link" onclick="siPick('none')">keine</button>
+    <button class="primary" id="si-go" title="Angehakte Paare übernehmen: Rechnung gilt als bezahlt (in der Inbox: vorbelegt), Buchung als belegt">Angehakte bestätigen (<span id="si-n">0</span>)</button>
+    {% if open %}<button type="button" class="small" onclick="siPick('sure')" title="Nur Vorschläge mit genau gleichem Betrag anhaken">nur sichere Vorschläge</button>
+    <button type="button" class="small" onclick="siPick('all')" title="Alle Vorschläge anhaken">alle Vorschläge</button>{% endif %}
+    <button type="button" class="small link" onclick="siPick('none')" title="Alle Haken entfernen">keine</button>
   </div>
 </form>
 <details class="card si-multi" open>

@@ -16,14 +16,14 @@
         {% for key, text in KINDS.items() %}<option value="{{ key }}" {{ 'selected' if doc.kind == key }}>{{ text }}</option>{% endfor %}
       </select>
     </label>
-    <noscript><button class="small">Ändern</button></noscript>
+    <noscript><button class="small" title="Art des Dokuments ändern – es wird mit der neuen Art neu ausgewertet; Zuordnungen bleiben erhalten">Ändern</button></noscript>
   </form>
 </div>
 
 {% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
 {% if doc.extraction_state == 'skipped' %}
   <div class="notice">Dieses Dokument ist nur im Archiv-Index und wurde noch nicht analysiert.
-    <form method="post" action="/documents/{{ doc.id }}/reanalyze" class="inline"><button class="small">Jetzt analysieren</button></form></div>
+    <form method="post" action="/documents/{{ doc.id }}/reanalyze" class="inline"><button class="small" title="Dokument sofort auswerten (vor der übrigen Warteschlange)">Jetzt analysieren</button></form></div>
 {% elif doc.extraction_state in ('queued', 'running') %}
   <div class="notice">Dokument wird gerade analysiert{% if doc.extraction_state == 'queued' %} ({{ 'als Nächstes dran – vor der übrigen Warteschlange' if doc.queue_priority else 'in der Warteschlange' }}){% endif %}.
     <a href="/documents/{{ doc.id }}">Seite neu laden</a> – mit Regeln dauert es Sekunden, mit AI etwas länger.</div>
@@ -37,7 +37,7 @@
   {% else %}
   <div class="notice warn">Bei der Analyse{% if err.at %} am {{ err.at[8:10] }}.{{ err.at[5:7] }}.{{ err.at[:4] }} um {{ err.at[11:16] }} (UTC){% endif %} war die AI nicht erreichbar ({{ err.value }}). Es wurden nur Regeln verwendet.
   {% endif %}
-    <form method="post" action="/documents/{{ doc.id }}/reanalyze" class="inline"><button class="small">Jetzt mit AI neu analysieren</button></form></div>
+    <form method="post" action="/documents/{{ doc.id }}/reanalyze" class="inline"><button class="small" title="Dokument noch einmal mit dem lokalen AI-Modell auswerten – deine bestätigten Werte bleiben, neue Vorschläge kommen in die Inbox">Jetzt mit AI neu analysieren</button></form></div>
 {% endif %}
 {% if doc.review_state == 'confirmed' %}
   <div class="notice ok">{{ 'Automatisch übernommen' if doc.auto_confirmed else 'Bestätigt' }}. Änderungen unten speichern.</div>
@@ -132,9 +132,9 @@ document.querySelectorAll('#viewer .tab[data-tab]').forEach((tab) => tab.addEven
       <li>{{ p.date|d }} · {{ p.amount|eur }} an {{ p.counterparty or 'unbekannt' }} {{ txlinks(p.group_id, p.date) }}
         <small class="muted">({{ p.reasons }})</small>
         <form method="post" action="/payments/{{ p.id }}/accept" class="inline"><input type="hidden" name="back" value="/documents/{{ doc.id }}">
-          <button class="small primary">Als Teilzahlung</button></form>
+          <button class="small primary" title="Die vorgeschlagene Buchung als Teilzahlung zuordnen – bezahlt ist die Rechnung, sobald die Summe stimmt">Als Teilzahlung</button></form>
         <form method="post" action="/payments/{{ p.id }}/reject" class="inline"><input type="hidden" name="back" value="/documents/{{ doc.id }}">
-          <button class="small link">passt nicht</button></form></li>
+          <button class="small link" title="Vorschlag verwerfen – diese Buchung wird für dieses Dokument nicht mehr vorgeschlagen">passt nicht</button></form></li>
       {% endfor %}
     </ul>
   </div>
@@ -146,7 +146,7 @@ document.querySelectorAll('#viewer .tab[data-tab]').forEach((tab) => tab.addEven
   an {{ linked.counterparty or 'unbekannt' }}{% if linked.description %} – „{{ linked.description }}“{% endif %}
   <br><small>{% if linked.reasons %}Treffer über: {{ linked.reasons }}. {% endif %}Buchung prüfen:{{ txlinks(linked.group_id, linked.date) }}</small>
   {% if linked.state == 'suggested' %}<br><small>Nur vorgeschlagen – noch nichts übernommen.</small>{% endif %}
-  <button type="button" class="small {{ 'primary' if linked.state == 'suggested' }}" onclick="ffOpen()">{{ 'Buchung übernehmen …' if linked.state == 'suggested' else 'Werte aus der Buchung übernehmen …' }}</button>
+  <button type="button" class="small {{ 'primary' if linked.state == 'suggested' }}" onclick="ffOpen()" title="Firefly-Buchung zu diesem Dokument suchen und übernehmen (Status bezahlt, Datum, auf Wunsch Betrag/Aussteller/IBAN) – in der Inbox nur vorbelegt">{{ 'Buchung übernehmen …' if linked.state == 'suggested' else 'Werte aus der Buchung übernehmen …' }}</button>
 </div>
 {% endif %}
 {% endif %}
@@ -159,7 +159,7 @@ document.querySelectorAll('#viewer .tab[data-tab]').forEach((tab) => tab.addEven
   <br><small>Buchung prüfen:{{ txlinks(rec.tx_group_id, rec.tx_date) }}</small>
   {% if rec.tx_state == 'suggested' %}
   <form method="post" action="/reimbursements/{{ doc.id }}/accept" class="inline"><input type="hidden" name="back" value="/documents/{{ doc.id }}">
-    <button class="small primary">Passt – als erhalten markieren</button></form>
+    <button class="small primary" title="Geldeingang bestätigen – die Erstattung gilt als erhalten">Passt – als erhalten markieren</button></form>
   {% endif %}
 </div>
 {% elif dep and doc.review_state == 'pending' %}
@@ -180,7 +180,7 @@ document.querySelectorAll('#viewer .tab[data-tab]').forEach((tab) => tab.addEven
   {% endif %}
   <form method="post" action="/documents/{{ doc.id }}/payment/clear" class="inline ff-clear" {{ 'hidden' if not has_pay }}
     data-confirm="Zuordnung lösen? Diese Buchung wird für das Dokument nicht wieder vorgeschlagen.">
-    <button class="small">Passt nicht – Zuordnung lösen</button></form>
+    <button class="small" title="Zuordnung des Geldeingangs lösen – die Erstattung ist wieder offen">Passt nicht – Zuordnung lösen</button></form>
   <form class="ff-form" data-url="/documents/{{ doc.id }}/firefly-search">
     <div class="grid">
       <label class="field"><span>Betrag (€)</span><input name="amount" inputmode="decimal" value="{{ '%.2f'|format(ffd.amount) if ffd.amount is not none }}" placeholder="leer = egal"></label>
@@ -331,16 +331,16 @@ document.querySelectorAll('.ff-form').forEach((form) => form.addEventListener('s
   {% if inv.refund_amount %}
   <div>{{ 'Aus Firefly' if inv.refund_tx_id else ('Betrag und Datum aus dem Beleg bzw. von dir' if inv.refund_doc_id else 'Von dir eingetragen') }}{% if inv.refund_tx_id %}:{{ txlinks(inv.refund_tx_group_id, inv.refunded_on) }}{% endif %}
     <form method="post" action="/documents/{{ doc.id }}/refund" class="inline"><input type="hidden" name="action" value="clear">
-      <button class="small link">entfernen</button></form></div>
+      <button class="small link" title="Diese Teilzahlung von der Rechnung lösen – die Rechnung ist ggf. wieder offen">entfernen</button></form></div>
   {% endif %}
   {% if inv.refund_suggestion %}{% set r = inv.refund_suggestion %}
   <div class="notice ok"><strong>Gefunden:</strong> Geldeingang am {{ r.date[8:10] }}.{{ r.date[5:7] }}.{{ r.date[:4] }} · {{ r.amount|eur }}
     von {{ r.counterparty }}{% if r.description %} – „{{ r.description }}“{% endif %} {{ txlinks(r.group_id, r.date) }}
     <small class="muted">({{ r.reasons }})</small>
     <form method="post" action="/documents/{{ doc.id }}/refund" class="inline"><input type="hidden" name="action" value="accept-suggestion">
-      <button class="small primary">Als Rückerstattung übernehmen</button></form>
+      <button class="small primary" title="Geldeingang als Rückerstattung zur Rechnung eintragen – die Rechnung bleibt bezahlt">Als Rückerstattung übernehmen</button></form>
     <form method="post" action="/documents/{{ doc.id }}/refund" class="inline"><input type="hidden" name="action" value="reject-suggestion">
-      <button class="small link">passt nicht</button></form></div>
+      <button class="small link" title="Vorschlag verwerfen – diese Buchung wird für dieses Dokument nicht mehr vorgeschlagen">passt nicht</button></form></div>
   {% endif %}
   <p class="muted"><small>Für Rücksendungen, Gutschriften oder Stornos: die Rechnung bleibt bezahlt, als Kosten zählt nur der Rest
     (auch im Steuer-Export).</small></p>
@@ -349,7 +349,7 @@ document.querySelectorAll('.ff-form').forEach((form) => form.addEventListener('s
     {% if inv.refund_doc_id %}
       <a href="/documents/{{ inv.refund_doc_id }}">{{ doc_title(inv.refund_doc_id) }}</a> {{ doclink(inv.refund_doc_id) }}
       <form method="post" action="/documents/{{ doc.id }}/refund" class="inline"><input type="hidden" name="action" value="doc-clear">
-        <button class="small link">lösen</button></form>
+        <button class="small link" title="Rückerstattung bzw. Zuordnung wieder entfernen">lösen</button></form>
     {% else %}
       {% set rdocs = refund_docs_of(doc) %}
       {% if rdocs %}
@@ -359,7 +359,7 @@ document.querySelectorAll('.ff-form').forEach((form) => form.addEventListener('s
           <small class="muted">{{ d.correspondent or '' }} · {{ d.created|d }}{% if d.amount %} · {{ d.amount|eur }}{% endif %}</small></span>
           <form method="post" action="/documents/{{ doc.id }}/refund" class="inline">
             <input type="hidden" name="action" value="doc"><input type="hidden" name="refund_doc_id" value="{{ d.id }}">
-            <button class="small primary">Als Gutschrift-Beleg</button></form></li>
+            <button class="small primary" title="Dokument als Gutschrift/Stornorechnung zur Rückerstattung hinterlegen">Als Gutschrift-Beleg</button></form></li>
         {% endfor %}
       </ul>
       {% else %}<span class="muted">noch keiner</span>{% endif %}
@@ -379,7 +379,7 @@ document.querySelectorAll('.ff-form').forEach((form) => form.addEventListener('s
       <label class="field"><span>von</span><input type="date" name="start" value="{{ rfd.start.isoformat() if rfd.start }}"></label>
       <label class="field"><span>bis</span><input type="date" name="end" value="{{ rfd.end.isoformat() if rfd.end }}"></label>
     </div>
-    <button class="small primary">Gutschrift in Firefly suchen</button>
+    <button class="small primary" title="In Firefly nach dem Geldeingang der Rückerstattung suchen">Gutschrift in Firefly suchen</button>
     <small class="muted">Gesucht wird unter den Geldeingängen. Teilerstattungen stehen unter „weitere Buchungen mit anderem Betrag“.</small>
   </form>
   <div class="rf-results" aria-live="polite"></div>
@@ -550,9 +550,9 @@ document.querySelectorAll('.rf-form').forEach((form) => form.addEventListener('s
     {% if doc.review_state == 'pending' %}
       {% if pending_left %}
       <button type="submit" name="after" value="next" class="primary" {% if inbox_left and inbox_left < pending_left %}title="im gefilterten Stapel der Inbox"{% endif %}>Bestätigen &amp; nächstes ({{ inbox_left or pending_left }})</button>
-      <button type="submit" name="after" value="inbox">Bestätigen</button>
+      <button type="submit" name="after" value="inbox" title="Angaben übernehmen – nur im Companion; Felder für Paperless werden vorgemerkt und erst unter „Für Paperless“ übertragen">Bestätigen</button>
       {% else %}
-      <button type="submit" class="primary">Bestätigen</button>
+      <button type="submit" class="primary" title="Angaben übernehmen – nur im Companion; Felder für Paperless werden vorgemerkt und erst unter „Für Paperless“ übertragen">Bestätigen</button>
       {% endif %}
     {% else %}
       <button type="submit" class="primary">Speichern</button>
@@ -614,7 +614,7 @@ document.addEventListener('keydown', (e) => {
   {% if (doc.meta_dismissed or {}).get('title_keep') %}
   <div class="muted"><small>Der Titel wird beibehalten – es werden keine Titel vorgeschlagen.</small>
     <form method="post" action="/documents/{{ doc.id }}/keep-title" class="inline"><input type="hidden" name="undo" value="1">
-      <button class="small link">Titelvorschläge wieder zulassen</button></form></div>
+      <button class="small link" title="Verworfene Titelvorschläge für dieses Dokument wieder anbieten">Titelvorschläge wieder zulassen</button></form></div>
   {% endif %}
   {% if meta_items %}
   <form method="post" action="/documents/{{ doc.id }}/meta">
@@ -659,7 +659,7 @@ document.addEventListener('keydown', (e) => {
   {% if ms.at %}<p class="muted"><small>Vorschlag vom {{ ms.at[8:10] }}.{{ ms.at[5:7] }}.{{ ms.at[:4] }} {{ ms.at[11:16] }} (UTC){% if ms.model %} · Modell {{ ms.model }}{% else %} · nur aus dem Verlauf{% endif %}</small></p>{% endif %}
   {% if settings.meta_mode != 'off' and doc.meta_state not in ('queued', 'running') %}
   <form method="post" action="/documents/{{ doc.id }}/meta" class="inline">
-    <button name="action" value="suggest" class="small">{{ 'Neu vorschlagen' if ms else 'Vorschlag erstellen' }}</button>
+    <button name="action" value="suggest" class="small" title="Titel, Tags, Korrespondent und Dokumenttyp vorschlagen lassen – nur ein Vorschlag, nichts wird übertragen">{{ 'Neu vorschlagen' if ms else 'Vorschlag erstellen' }}</button>
   </form>
   {% endif %}
 </section>
@@ -681,7 +681,7 @@ document.addEventListener('keydown', (e) => {
       {% if doc.summary_state == 'error' %}<p class="bad">{{ doc.extraction_error }}</p>{% endif %}
       {% if settings.llm_enabled and settings.summary_mode != 'off' and doc.summary_state not in ('queued', 'running') %}
       <form method="post" action="/documents/{{ doc.id }}/summary" class="inline">
-        <button class="small">{{ 'Neu erstellen' if summary_text else 'Mit lokaler KI erstellen' }}</button>
+        <button class="small" title="Zusammenfassung mit dem lokalen AI-Modell erstellen – wird für Paperless vorgemerkt">{{ 'Neu erstellen' if summary_text else 'Mit lokaler KI erstellen' }}</button>
       </form>
       {% endif %}
     </div>
@@ -693,7 +693,7 @@ document.addEventListener('keydown', (e) => {
       <label class="field"><span>{{ settings.field_comment }}
         {% if 'comment' in proposed %}<small class="soon">(geändert – noch nicht in Paperless)</small>{% endif %}</span>
         <textarea name="comment" id="comment-field" rows="2" maxlength="128">{{ proposed['comment'] if 'comment' in proposed else (pf.get('comment') or '') }}</textarea></label>
-      <div><button class="small">Kommentar vormerken</button> <small class="muted">Übernahme nach Paperless unter „Für Paperless“</small></div>
+      <div><button class="small" title="Kommentar für Paperless vormerken – übertragen wird erst unter „Für Paperless“">Kommentar vormerken</button> <small class="muted">Übernahme nach Paperless unter „Für Paperless“</small></div>
     </form>
     {% endif %}
 
@@ -728,7 +728,7 @@ document.addEventListener('keydown', (e) => {
           {% else %}<small class="muted" title="Verknüpft über ein anderes Dokument bzw. vom anderen Dokument aus – dort entfernen">(über anderes Dokument)</small>{% endif %}</li>
         {% endfor %}
       </ul>
-      <form method="post" action="/documents/{{ doc.id }}/case-from-links" class="inline"><button class="small">Als Vorgang übernehmen</button></form>
+      <form method="post" action="/documents/{{ doc.id }}/case-from-links" class="inline"><button class="small" title="Aus diesem Dokument einen Vorgang machen (Notizen, Wiedervorlage) – nur im Companion">Als Vorgang übernehmen</button></form>
       {% else %}
       <p class="muted" id="links">{{ 'In Paperless noch keine verknüpften Dokumente.' if planned else 'Keine verknüpften Dokumente.' }}</p>
       {% endif %}
@@ -740,7 +740,7 @@ document.addEventListener('keydown', (e) => {
         {% for i in removed %}<span class="soon">− {{ doc_title(i) }}</span>{{ ', ' if not loop.last }}{% endfor %}
         – übertragen unter <a href="/paperless-changes">Für Paperless</a>.</small>
         <form method="post" action="/documents/{{ doc.id }}/links" class="inline"><input type="hidden" name="action" value="reset">
-          <button class="small link">zurücknehmen</button></form></div>
+          <button class="small link" title="Vorgemerkte Änderung zurücknehmen – sie wird nicht nach Paperless übertragen">zurücknehmen</button></form></div>
       {% endif %}
       {% if related_field != 'forbidden' and related_field != 'missing' %}
       <div class="receipt-search link-search" data-url="/documents/{{ doc.id }}/link-search?">

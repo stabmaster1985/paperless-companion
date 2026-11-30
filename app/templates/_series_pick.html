@@ -2,8 +2,8 @@
 {# Suchergebnis „Rechnungen suchen und mehrere zuordnen“ – Checkboxen gehören zum Formular si-form #}
 {% if items %}
 <div class="si-pick-tools"><small class="muted">{{ items|selectattr('tx')|list|length }} von {{ items|length }} Treffern passen zu einer freien Buchung.</small>
-  <button type="button" class="small link" onclick="siPickHits(true)">alle Treffer anhaken</button>
-  <button type="button" class="small link" onclick="siPickHits(false)">keine</button></div>
+  <button type="button" class="small link" onclick="siPickHits(true)" title="Alle Treffer anhaken, die zu einer freien Buchung passen – übernommen wird erst mit „Angehakte bestätigen“">alle Treffer anhaken</button>
+  <button type="button" class="small link" onclick="siPickHits(false)" title="Haken bei den Treffern entfernen">keine</button></div>
 <table class="list compact"><tbody>
   {% for it in items %}{% set d = it.doc %}
   <tr class="{{ 'muted' if not it.tx }}">

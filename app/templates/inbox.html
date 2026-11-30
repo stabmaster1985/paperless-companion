@@ -33,11 +33,11 @@
 {% if docs %}
 <form method="post" action="/inbox/confirm" id="quick-form">
 <div class="actions quick-bar">
-  <a class="button primary" href="/documents/{{ docs[0].id }}">Prüfung starten ({{ docs|length }})</a>
+  <a class="button primary" href="/documents/{{ docs[0].id }}" title="Die Dokumente nacheinander prüfen – eines nach dem anderen mit Tastenkürzeln">Prüfung starten ({{ docs|length }})</a>
   <span class="quick-tools">
     <label class="check"><input type="checkbox" id="pick-all" onchange="pickAll(this.checked)"> alle vollständigen auswählen</label>
     <button type="submit" class="primary" id="quick-go" disabled
-      onclick="return confirm('Ausgewählte Dokumente mit den angezeigten Werten bestätigen? Nach Paperless geht dabei nichts – das überträgst du wie gewohnt später.')">Ausgewählte bestätigen (<span id="pick-n">0</span>)</button>
+      onclick="return confirm('Ausgewählte Dokumente mit den angezeigten Werten bestätigen? Nach Paperless geht dabei nichts – das überträgst du wie gewohnt später.')" title="Angehakte Dokumente mit den angezeigten Werten bestätigen – nur im Companion">Ausgewählte bestätigen (<span id="pick-n">0</span>)</button>
   </span>
   {% if docs|length < total %}<small class="muted">„Bestätigen &amp; nächstes“ bleibt in dieser Auswahl.</small>{% endif %}
 </div>

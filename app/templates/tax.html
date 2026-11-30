@@ -16,7 +16,7 @@
 
 {% if groups %}
 <div class="actions">
-  <a class="button primary" href="/tax/export?year={{ year }}">ZIP herunterladen ({{ count }} {{ 'Dokument' if count == 1 else 'Dokumente' }})</a>
+  <a class="button primary" href="/tax/export?year={{ year }}" title="Alle Dokumente dieses Steuerjahres als ZIP herunterladen (aus Paperless, nichts wird geändert)">ZIP herunterladen ({{ count }} {{ 'Dokument' if count == 1 else 'Dokumente' }})</a>
 </div>
 {% for category, group in groups|dictsort %}
 <h2>{{ category }} <small>· {{ group['items']|length }} {{ 'Dokument' if group['items']|length == 1 else 'Dokumente' }}{% if group.with_amount %} · {{ group.sum|eur }}{% endif %}</small></h2>
@@ -57,7 +57,7 @@
     <li><a href="/documents/{{ doc.id }}">{{ doc.title }}</a> ({{ doc.created|d }})
       <form method="post" action="/documents/{{ doc.id }}/tax-year" class="inline">
         <input type="hidden" name="back" value="/tax?year={{ year }}"><input type="hidden" name="tax_year" value="">
-        <button class="small link">wieder aufnehmen</button>
+        <button class="small link" title="Dokument wieder in den Steuer-Export aufnehmen">wieder aufnehmen</button>
       </form></li>
   {% endfor %}
   </ul>

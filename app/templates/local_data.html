@@ -19,8 +19,8 @@
     Enthält deine Arbeit im Companion ({% if db_size >= 1048576 %}{{ (db_size / 1048576)|round(1) }} MB{% else %}{{ (db_size / 1024)|round|int }} KB{% endif %}),
     keine Dokumente (die liegen in Paperless) und keine Zugangsdaten aus der .env.</small></p>
   <div class="actions">
-    <form method="post" action="/local-data/backup-now" class="inline"><button class="primary">Jetzt sichern</button></form>
-    <a class="button" href="/local-data/backup" download>Aktuellen Stand herunterladen</a>
+    <form method="post" action="/local-data/backup-now" class="inline"><button class="primary" title="Sofort eine Sicherung der Companion-Datenbank im Datenordner anlegen">Jetzt sichern</button></form>
+    <a class="button" href="/local-data/backup" download title="Die Datenbank (alles, was nur im Companion steht) als Datei herunterladen">Aktuellen Stand herunterladen</a>
   </div>
   {% if backups %}
   <table class="list compact backups">
@@ -30,10 +30,10 @@
       <tr><td class="nowrap">{{ b.created.strftime('%d.%m.%Y %H:%M') }}</td>
         <td>{{ {'auto': 'automatisch', 'manuell': 'von Hand', 'vor-wiederherstellung': 'vor einer Wiederherstellung'}.get(b.reason, b.reason) }}</td>
         <td class="hide-sm nowrap">{% if b.size >= 1048576 %}{{ (b.size / 1048576)|round(1) }} MB{% else %}{{ (b.size / 1024)|round|int }} KB{% endif %}</td>
-        <td class="nowrap"><a class="small" href="/local-data/backups/{{ b.name }}" download>herunterladen</a>
+        <td class="nowrap"><a class="small" href="/local-data/backups/{{ b.name }}" download title="Diese Sicherung herunterladen">herunterladen</a>
           <form method="post" action="/local-data/restore/{{ b.name }}" class="inline"
             onsubmit="return confirm('Stand vom {{ b.created.strftime('%d.%m.%Y %H:%M') }} wiederherstellen? Alles, was du seitdem im Companion gemacht hast, ist danach weg (der jetzige Stand wird vorher gesichert).')">
-            <button class="small link">wiederherstellen</button></form></td></tr>
+            <button class="small link" title="Den Stand dieser Sicherung zurückholen – der aktuelle Stand wird vorher automatisch gesichert">wiederherstellen</button></form></td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -43,7 +43,7 @@
     <form method="post" action="/local-data/restore-upload" enctype="multipart/form-data" class="inline"
       onsubmit="return confirm('Diese Sicherung wiederherstellen? Der jetzige Stand wird vorher gesichert.')">
       <input type="file" name="file" accept=".db" required>
-      <button class="small">Hochladen und wiederherstellen</button>
+      <button class="small" title="Eine heruntergeladene Sicherung hochladen und diesen Stand zurückholen – der aktuelle Stand wird vorher automatisch gesichert">Hochladen und wiederherstellen</button>
     </form>
     <p class="muted"><small>Die Datei wird geprüft; ist sie keine Companion-Sicherung, ändert sich nichts. Ältere Sicherungen werden
       automatisch auf den aktuellen Stand gebracht.</small></p>
@@ -61,8 +61,8 @@
     {% endif %}
     <form method="post" action="/local-data/transfer-all" class="inline"
       onsubmit="return confirm('Alle vorgemerkten Änderungen jetzt nach Paperless übertragen? Das schreibt in Paperless (Felder, Titel, Tags, Korrespondenten, Dokumenttypen, Verknüpfungen) und braucht Schreibrechte.')">
-      <button class="small primary">Jetzt alles übertragen</button></form>
-    <a class="small" href="/paperless-changes">einzeln ansehen</a>
+      <button class="small primary" title="Alle vorgemerkten Änderungen jetzt nach Paperless übertragen">Jetzt alles übertragen</button></form>
+    <a class="small" href="/paperless-changes" title="Vorgemerkte Änderungen einzeln prüfen, bevor sie übertragen werden">einzeln ansehen</a>
   </div>
   {% endif %}
   {% if sec.items %}

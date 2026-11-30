@@ -3,7 +3,7 @@
 {% macro link_button(doc_id) %}
 <form method="post" action="/receipts/{{ row.id }}/link" class="inline">
   <input type="hidden" name="doc_id" value="{{ doc_id }}"><input type="hidden" name="state" value="{{ state }}">
-  <button class="small">Das ist der Beleg</button>
+  <button class="small" title="Diese Buchung dem Dokument als Beleg zuordnen – nur im Companion, der Companion merkt sich den Empfänger für künftige Vorschläge">Das ist der Beleg</button>
 </form>
 {% endmacro %}
 {% if docs or remote %}

@@ -16,14 +16,14 @@
         {% for k, v in [('tx_id', tx.journal_id), ('group_id', tx.group_id), ('date', tx.date.isoformat()), ('amount', tx.amount),
                         ('counterparty', tx.counterparty)] %}
         <input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-        <button class="small primary">{{ 'Erneut übernehmen' if f.current else 'Als Rückerstattung übernehmen' }}</button>
+        <button class="small primary" title="Diese Buchung als Geldrückfluss zur Rechnung übernehmen (Rückerstattung bzw. Erstattung) – nur im Companion">{{ 'Erneut übernehmen' if f.current else 'Als Rückerstattung übernehmen' }}</button>
       </form>
       {% elif not f.partial %}{# eine von mehreren Teilzahlungen: „übernehmen“ würde die anderen lösen #}
       <form method="post" action="/documents/{{ doc.id }}/payment" class="inline ff-choose">
         {% for k, v in [('tx_id', tx.journal_id), ('group_id', tx.group_id), ('date', tx.date.isoformat()), ('amount', tx.amount),
                         ('counterparty', tx.counterparty), ('iban', tx.iban or ''), ('description', tx.description)] %}
         <input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-        <button class="small primary">{{ 'Werte erneut übernehmen' if f.current and f.state == 'accepted' else ('Werte übernehmen' if f.current else 'Diese übernehmen') }}</button>
+        <button class="small primary" title="Diese Buchung der Rechnung zuordnen: Status „bezahlt“ und Datum, dazu die angehakten Werte. In der Inbox nur vorbelegt – nichts geht automatisch nach Paperless">{{ 'Werte erneut übernehmen' if f.current and f.state == 'accepted' else ('Werte übernehmen' if f.current else 'Diese übernehmen') }}</button>
       </form>
       {% endif %}
       {% if not refund and not f.current and doc.kind == 'invoice' and doc.invoice and doc.review_state != 'pending' %}
@@ -45,7 +45,7 @@
 {% if found %}
 <div class="ff-sort" role="group" aria-label="Sortieren">Sortieren:
   {% for key, label in [('rank', 'beste Treffer'), ('date-desc', 'Datum ↓'), ('date-asc', 'Datum ↑'), ('amount-desc', 'Betrag ↓'), ('amount-asc', 'Betrag ↑')] %}
-  <button type="button" class="small link" data-sort="{{ key }}" onclick="ffSort(this.closest('.ff-results, .rf-results'), '{{ key }}')">{{ label }}</button>
+  <button type="button" class="small link" data-sort="{{ key }}" onclick="ffSort(this.closest('.ff-results, .rf-results'), '{{ key }}')" title="Treffer danach sortieren">{{ label }}</button>
   {% endfor %}
 </div>
 {% if fits %}

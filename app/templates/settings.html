@@ -6,7 +6,7 @@
 <div class="notice warn">{{ unresolved_tags[0] }} Dokumente tragen Tags nur als Nummer ({{ unresolved_tags[1]|join(', ') }}), weil der Paperless-Benutzer des Companion
   diese Tags nicht sehen darf. Gib ihm in Paperless das Recht „Anzeigen“ für die Tags (z.B. mit dem Skript <code>paperless_grant_view.py</code>, siehe Hilfe/README)
   und lies dann den Archiv-Index neu ein – die Nummern werden automatisch durch die Namen ersetzt.
-  <form method="post" action="/settings/reindex" class="inline"><input type="hidden" name="back" value="{{ request.url.path }}"><button class="small">Archiv-Index neu einlesen</button></form>
+  <form method="post" action="/settings/reindex" class="inline"><input type="hidden" name="back" value="{{ request.url.path }}"><button class="small" title="Titel, Tags und Felder aller Dokumente neu aus Paperless lesen (ändert in Paperless nichts)">Archiv-Index neu einlesen</button></form>
   <br><small>Solange bleiben diese Nummern bei Vorschlägen außen vor.</small></div>
 {% endif %}
 
@@ -24,7 +24,7 @@
   <div class="notice warn">{{ diagnosis }}
     {% if rows %}<br>Unten stehen ersatzweise die Typen aus dem lokalen Index.{% endif %}
     <br>Danach hier den Archiv-Index neu einlesen, damit die Dokumente im Companion ihre Typen bekommen:
-    <form method="post" action="/settings/reindex" class="inline"><button class="small">Archiv-Index neu einlesen</button></form></div>
+    <form method="post" action="/settings/reindex" class="inline"><button class="small" title="Titel, Tags und Felder aller Dokumente neu aus Paperless lesen (ändert in Paperless nichts)">Archiv-Index neu einlesen</button></form></div>
   {% endif %}
   {% if not error and not rows %}
   <p class="empty">Keine Dokumenttypen gefunden.</p>
@@ -61,14 +61,14 @@
     Bestätigte Dokumente und Dokumente, deren Art du von Hand gesetzt hast, bleiben unverändert.</p>
   {% if stored %}
   <form method="post" action="/settings/doctypes/reset" class="inline" onsubmit="return confirm('Gespeicherte Zuordnung verwerfen und wieder die Werte aus der .env verwenden?')">
-    <button class="small link">Auf Werte aus der .env zurücksetzen</button>
+    <button class="small link" title="In der App gespeicherte Dokumenttyp-Zuordnung verwerfen – es gelten wieder die Werte aus der .env">Auf Werte aus der .env zurücksetzen</button>
   </form>
   {% endif %}
   {% endif %}
   {% if index_known_type %}
   <div class="actions">
     <form method="post" action="/system/analyze-known-types" class="inline" onsubmit="return confirm('{{ index_known_type }} Dokumente analysieren? Mit AI kann das auf der CPU einige Zeit dauern – die Warteschlange lässt sich jederzeit anhalten.')">
-      <button class="small">{{ index_known_type }} ältere Dokumente dieser Typen aus dem Index analysieren</button>
+      <button class="small" title="Ältere Dokumente dieser Dokumenttypen mit der neuen Zuordnung neu auswerten">{{ index_known_type }} ältere Dokumente dieser Typen aus dem Index analysieren</button>
     </form>
   </div>
   {% endif %}
@@ -78,7 +78,7 @@
   <h2>Abgleich mit Paperless</h2>
   <p class="muted">Liest Titel, Tags, Korrespondenten und Dokumenttypen aller Dokumente neu aus Paperless – z.B. nachdem du dem
     Companion-Benutzer in Paperless Leserechte gegeben hast. Es wird nichts neu analysiert und nichts in Paperless geändert.</p>
-  <form method="post" action="/settings/reindex" class="inline" title="Metadaten (Titel, Tags, Korrespondent, Typ) aller Dokumente neu aus Paperless lesen – z.B. nach geänderten Leserechten. Analysiert nichts neu."><input type="hidden" name="back" value="{{ request.url.path }}"><button class="small">Archiv-Index neu einlesen</button></form>
+  <form method="post" action="/settings/reindex" class="inline" title="Metadaten (Titel, Tags, Korrespondent, Typ) aller Dokumente neu aus Paperless lesen – z.B. nach geänderten Leserechten. Analysiert nichts neu."><input type="hidden" name="back" value="{{ request.url.path }}"><button class="small" title="Titel, Tags und Felder aller Dokumente neu aus Paperless lesen (ändert in Paperless nichts)">Archiv-Index neu einlesen</button></form>
 </section>
 
 <section class="card" id="app-settings">
@@ -128,7 +128,7 @@
   {% endfor %}
   {% if overrides %}
   <form method="post" action="/settings/app/reset" class="inline" onsubmit="return confirm('Alle in der App geänderten Einstellungen verwerfen und wieder die .env verwenden?')">
-    <button class="small link">Alle {{ overrides|length }} App-Einstellungen verwerfen (wieder .env)</button>
+    <button class="small link" title="Alle in der App geänderten Einstellungen verwerfen – es gelten wieder die Werte aus der .env">Alle {{ overrides|length }} App-Einstellungen verwerfen (wieder .env)</button>
   </form>
   {% endif %}
 </section>

@@ -16,10 +16,10 @@
 {% else %}
 <form method="post" action="/bulk" id="bulk-form">
 <div class="actions bulk-bar">
-  <button type="submit" class="primary" id="bulk-go">Ausgewählte übernehmen (<span id="bulk-n">0</span>)</button>
-  <button type="button" class="small" onclick="bulkPick('sure')">nur sichere</button>
-  <button type="button" class="small" onclick="bulkPick('all')">alle</button>
-  <button type="button" class="small link" onclick="bulkPick('none')">keine</button>
+  <button type="submit" class="primary" id="bulk-go" title="Alle angehakten Vorschläge auf einmal übernehmen – Zahlungen, Belege, Bestätigungen, Kündigungen. Nur im Companion; nach Paperless geht nichts automatisch">Ausgewählte übernehmen (<span id="bulk-n">0</span>)</button>
+  <button type="button" class="small" onclick="bulkPick('sure')" title="Nur die sicheren Vorschläge anhaken (z.B. Betrag und Rechnungsnummer passen)">nur sichere</button>
+  <button type="button" class="small" onclick="bulkPick('all')" title="Alle Vorschläge anhaken">alle</button>
+  <button type="button" class="small link" onclick="bulkPick('none')" title="Alle Haken entfernen">keine</button>
 </div>
 
 {% macro head(title, items, hint) %}

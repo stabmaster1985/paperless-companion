@@ -55,13 +55,13 @@
   {% endfor %}
   <div class="actions bulk">
     <span class="muted">{{ total }} {{ 'Dokument' if total == 1 else 'Dokumente' }}{% if total > docs|length %} (die ersten {{ docs|length }} angezeigt){% endif %}</span>
-    <button name="scope" value="selected" class="small">Ausgewählte analysieren</button>
-    <button name="scope" value="filter" class="small" onclick="return confirm('Alle {{ total }} gefilterten Dokumente analysieren? Mit AI dauert das auf der CPU je Dokument bis zu einige Minuten.')">Alle {{ total }} gefilterten analysieren</button>
+    <button name="scope" value="selected" class="small" title="Angehakte Dokumente in die Warteschlange zur Auswertung stellen">Ausgewählte analysieren</button>
+    <button name="scope" value="filter" class="small" onclick="return confirm('Alle {{ total }} gefilterten Dokumente analysieren? Mit AI dauert das auf der CPU je Dokument bis zu einige Minuten.')" title="Alle Dokumente dieser Filterung in die Warteschlange zur Auswertung stellen">Alle {{ total }} gefilterten analysieren</button>
     <label class="check small-check"><input type="checkbox" name="include_confirmed" value="1"> auch bereits bestätigte</label>
     {% if settings_meta_mode != 'off' %}
     <span class="sep" aria-hidden="true">|</span>
-    <button name="scope" value="selected" formaction="/documents/suggest-meta" class="small">Metadaten für ausgewählte vorschlagen</button>
-    <button name="scope" value="filter" formaction="/documents/suggest-meta" class="small" onclick="return confirm('Für alle {{ total }} gefilterten Dokumente Titel und Tags vorschlagen lassen? Mit AI dauert das auf der CPU je Dokument etwa eine Minute.')">… für alle {{ total }} gefilterten</button>
+    <button name="scope" value="selected" formaction="/documents/suggest-meta" class="small" title="Für die angehakten Dokumente Titel/Tags/Korrespondent vorschlagen lassen – nur Vorschläge">Metadaten für ausgewählte vorschlagen</button>
+    <button name="scope" value="filter" formaction="/documents/suggest-meta" class="small" onclick="return confirm('Für alle {{ total }} gefilterten Dokumente Titel und Tags vorschlagen lassen? Mit AI dauert das auf der CPU je Dokument etwa eine Minute.')" title="Für alle gefilterten Dokumente Metadaten vorschlagen lassen – nur Vorschläge">… für alle {{ total }} gefilterten</button>
     {% endif %}
   </div>
   <table class="list doc-list">

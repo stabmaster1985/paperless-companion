@@ -8,7 +8,7 @@
       <small class="muted">{{ d.correspondent or 'ohne Korrespondent' }} · {{ d.created|d }} · #{{ d.id }}{% set a = doc_amount(d) %}{% if a %} · {{ a|eur }}{% endif %}</small></span>
     <form method="post" action="/documents/{{ doc.id }}/refund" class="inline">
       <input type="hidden" name="action" value="doc"><input type="hidden" name="refund_doc_id" value="{{ d.id }}">
-      <button class="small">Als Gutschrift-Beleg</button>
+      <button class="small" title="Dieses Dokument als Gutschrift/Stornorechnung zur Rückerstattung der Rechnung hinterlegen">Als Gutschrift-Beleg</button>
     </form>
   </li>
   {% endfor %}
@@ -16,7 +16,7 @@
 {% elif q.strip().lstrip('#').isdigit() %}
 <form method="post" action="/documents/{{ doc.id }}/refund" class="inline">
   <input type="hidden" name="action" value="doc"><input type="hidden" name="refund_doc_id" value="{{ q.strip().lstrip('#') }}">
-  <small class="muted">#{{ q.strip() }} steht nicht im Companion –</small> <button class="small">aus Paperless holen und zuordnen</button>
+  <small class="muted">#{{ q.strip() }} steht nicht im Companion –</small> <button class="small" title="Das Dokument ist noch nicht im Companion: aus Paperless einlesen und als Gutschrift-Beleg zuordnen">aus Paperless holen und zuordnen</button>
 </form>
 {% else %}
 <small class="muted">Nichts gefunden. Tipp: „Gutschrift“, „Storno“, der Absender oder die Paperless-ID.</small>

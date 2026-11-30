@@ -42,16 +42,16 @@
         von {{ rec.tx_counterparty or 'unbekannt' }} <small>{{ txlinks(rec.tx_group_id, rec.tx_date) }}</small></span>
       {% if rec.tx_state == 'suggested' %}
       <form method="post" action="/reimbursements/{{ d.id }}/accept" class="inline"><input type="hidden" name="back" value="/reimbursements?show={{ show }}">
-        <button class="small primary">Passt</button></form>
+        <button class="small primary" title="Geldeingang bestätigen – die Erstattung gilt als erhalten">Passt</button></form>
       <form method="post" action="/reimbursements/{{ d.id }}/reject" class="inline"><input type="hidden" name="back" value="/reimbursements?show={{ show }}">
-        <button class="small">Passt nicht</button></form>
+        <button class="small" title="Vorschlag verwerfen">Passt nicht</button></form>
       {% endif %}
     </div>
     {% elif rec and it.status != 'received' %}
     <div class="tx-receipt">
       <form method="post" action="/reimbursements/{{ d.id }}/received" class="inline"><input type="hidden" name="back" value="/reimbursements?show={{ show }}">
         <button class="small" title="Ohne Firefly-Buchung als erhalten markieren (Datum: heute, auf der Dokumentseite änderbar)">Als erhalten markieren</button></form>
-      <a class="small" href="/documents/{{ d.id }}#firefly">In Firefly suchen</a>
+      <a class="small" href="/documents/{{ d.id }}#firefly" title="In Firefly nach dem Geldeingang dieser Erstattung suchen">In Firefly suchen</a>
     </div>
     {% endif %}
   </article>
