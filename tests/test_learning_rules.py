@@ -745,3 +745,25 @@ def test_receipts_follow_payments_on_invoice_immediately(client):
     client.get("/receipts")
     with session_scope() as s:
         assert s.query(ReceiptCheck).filter_by(tx_id="p1").one().state == "candidate"
+
+
+def test_receipts_show_firefly_details(client, mock_api):
+    """Offene Belege zeigen Kategorie, Tags, Firefly-Abo, Budget, Konto, IBAN und Notiz aus Firefly – und der
+    Schnellfilter findet sie darüber."""
+    mock_api.get(f"{FIREFLY}/api/v1/transactions").respond(json={"data": [
+        {"type": "transactions", "id": "610", "attributes": {"transactions": [{
+            "transaction_journal_id": "961", "type": "withdrawal", "date": "2026-10-03T00:00:00+02:00", "amount": "54.20",
+            "description": "Kartenzahlung", "destination_name": "Baumarkt Muster", "destination_iban": "DE89 3704 0044 0532 0130 00",
+            "source_name": "Girokonto", "category_name": "Haus & Garten", "tags": ["Renovierung"], "budget_name": "Haushalt",
+            "bill_name": None, "notes": "Farbe fürs Bad"}]}}],
+        "meta": {"pagination": {"total_pages": 1}}})
+    mock_api.get(url__regex=r".*/api/documents/\?.*query=.*").respond(json={"count": 0, "results": []})
+    client.post("/receipts/run")
+    with session_scope() as s:
+        row = s.query(ReceiptCheck).filter_by(tx_id="961").one()
+        assert (row.category, row.tags, row.budget, row.account) == ("Haus & Garten", ["Renovierung"], "Haushalt", "Girokonto")
+        assert row.iban == "DE89370400440532013000" and row.notes == "Farbe fürs Bad"
+    page = client.get("/receipts").text
+    assert "Haus &amp; Garten" in page and ">Renovierung<" in page and ">Haushalt<" in page
+    assert "von Girokonto · IBAN DE89 3704 0044 0532 0130 00" in page and "Notiz: Farbe fürs Bad" in page
+    assert "renovierung" in page.split('id="tx-')[1].split(">")[0]  # im Schnellfilter-Text

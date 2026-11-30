@@ -279,6 +279,14 @@ def _name_match(name: str | None, tx: Transaction) -> bool:
     return bool(name) and bool(_words(name) & _words(tx.counterparty))
 
 
+def store_details(row: ReceiptCheck, tx: Transaction) -> None:
+    """Angaben aus Firefly an der Buchung merken: Kategorie, Tags, Firefly-Abo, Budget, Konto, IBAN, Notiz."""
+    row.category, row.tags, row.bill, row.budget = tx.category or None, list(tx.tags) or None, tx.bill or None, tx.budget or None
+    row.account, row.iban, row.notes = tx.account or None, tx.iban, tx.notes or None
+    if tx.description and not row.description:
+        row.description = tx.description[:300]
+
+
 def check(session: Session, transactions: list[Transaction], settings: Settings, paperless=None) -> dict[str, int]:
     """Buchungen ab dem Mindestbetrag prüfen. Deine Entscheidungen (zugeordnet/ignoriert) bleiben unangetastet.
 
@@ -310,6 +318,7 @@ def check(session: Session, transactions: list[Transaction], settings: Settings,
             session.add(row)
             existing[tx.journal_id] = row
         counts["checked"] += 1
+        store_details(row, tx)
         if row.decided and not (row.state == "ignored" and tx.journal_id in bound):
             continue  # deine Entscheidung – außer „kein Beleg nötig“ bei einer Buchung, die zu einem Vertrag gehört
         if tx.journal_id in linked:

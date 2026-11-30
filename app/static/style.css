@@ -936,3 +936,9 @@ tr.muted-row td { opacity: .65; }
 .cb-search > button { align-self: flex-end; }
 .cb-create { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .cb-create input, .cb-create select { width: auto; margin: 0; }
+.rc-marks { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .2rem; }
+.rc-mark { font-size: .72rem; font-weight: 500; }
+.rc-tag { background: #4b5563; color: #fff; }
+.rc-bill { background: #7c3aed; color: #fff; }
+.rc-budget { background: #b45309; color: #fff; }
+.rc-extra { display: block; margin-top: .15rem; }

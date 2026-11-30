@@ -25,6 +25,8 @@ class Transaction:
     tags: list[str] = field(default_factory=list)
     bill: str = ""  # Firefly-„Abo“ (Bill / Dauerauftrag-Erkennung in Firefly)
     budget: str = ""
+    account: str = ""  # eigenes Konto (abgebucht von bzw. eingegangen auf)
+    notes: str = ""  # Notiz in Firefly
 
     @property
     def marks(self) -> list[tuple[str, str]]:
@@ -133,4 +135,6 @@ def _parse(group_id: str, split: dict, incoming: bool = False) -> Transaction:
         tags=[str(t) for t in (split.get("tags") or []) if t],
         bill=split.get("bill_name") or split.get("subscription_name") or "",
         budget=split.get("budget_name") or "",
+        account=split.get("destination_name" if incoming else "source_name") or "",
+        notes=(split.get("notes") or "")[:500],
     )

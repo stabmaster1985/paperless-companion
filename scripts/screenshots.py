@@ -275,16 +275,21 @@ def start_demo(data: Path, port: int) -> None:
         def cand(doc_id, reason):
             return {"id": doc_id, "title": s.get(Document, doc_id).title, "reason": reason}
 
-        for i, (who, text, amount, day, state, cands) in enumerate([
+        for i, (who, text, amount, day, state, cands, extra) in enumerate([
                 ("Online-Versand Muster", "Bestellung 302-1234567", 49.99, date(2026, 11, 2), "candidate",
-                 [cand(1, "gleicher Betrag"), cand(3, "gleicher Absender, Datum in der Nähe")]),
-                ("Elektro Beispiel GmbH", "RE 2026-0815 Waschmaschine", 649.0, date(2026, 10, 28), "missing", None),
-                ("Bezahldienst Muster", "1043928475 Online-Shop", 23.8, date(2026, 10, 25), "missing", None),
+                 [cand(1, "gleicher Betrag"), cand(3, "gleicher Absender, Datum in der Nähe")],
+                 {"category": "Einkauf", "account": "Girokonto"}),
+                ("Elektro Beispiel GmbH", "RE 2026-0815 Waschmaschine", 649.0, date(2026, 10, 28), "missing", None,
+                 {"category": "Haushalt", "tags": ["Garantie"], "account": "Girokonto", "iban": "DE02120300000000202051"}),
+                ("Bezahldienst Muster", "1043928475 Online-Shop", 23.8, date(2026, 10, 25), "missing", None,
+                 {"category": "Einkauf", "account": "Kreditkarte", "notes": "Druckerpatronen"}),
                 ("Apotheke am Markt", "Kartenzahlung", 31.45, date(2026, 10, 21), "candidate",
-                 [cand(2, "Betrag 31,45 € im Dokumenttext")]),
-                ("Kfz-Werkstatt Muster", "Inspektion", 412.3, date(2026, 10, 18), "missing", None)]):
+                 [cand(2, "Betrag 31,45 € im Dokumenttext")], {"category": "Gesundheit", "budget": "Krankheitskosten",
+                                                               "account": "Girokonto"}),
+                ("Kfz-Werkstatt Muster", "Inspektion", 412.3, date(2026, 10, 18), "missing", None,
+                 {"category": "Auto", "tags": ["Wartung"], "account": "Girokonto"})]):
             s.add(ReceiptCheck(tx_id=f"demo{i}", tx_group_id=f"7{i}", tx_date=day, amount=amount, counterparty=who,
-                               description=text, state=state, candidates=cands))
+                               description=text, state=state, candidates=cands, **extra))
 
 
 def launch(pw):

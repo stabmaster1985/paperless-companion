@@ -7,11 +7,21 @@
 
 {% macro rc_row(r) %}
 <article class="rc-row st-{{ r.state }}" id="tx-{{ r.id }}"
-  data-text="{{ (r.counterparty ~ ' ' ~ r.description ~ ' ' ~ ('%.2f'|format(r.amount)).replace('.', ','))|lower }}">
+  data-text="{{ (r.counterparty ~ ' ' ~ r.description ~ ' ' ~ ('%.2f'|format(r.amount)).replace('.', ',') ~ ' ' ~ (r.category or '') ~ ' ' ~ (r.tags or [])|join(' ') ~ ' ' ~ (r.bill or '') ~ ' ' ~ (r.budget or '') ~ ' ' ~ (r.account or '') ~ ' ' ~ (r.notes or ''))|lower }}">
   <div class="rc-date">{{ r.tx_date|d }}<small class="rc-links" title="Buchung prüfen">{{ txlinks(r.tx_group_id, r.tx_date) }}</small></div>
   <div class="rc-who">
     <strong>{{ r.counterparty or 'unbekannt' }}</strong>
     {% if r.description %}<small>{{ r.description }}</small>{% endif %}
+    {% if r.category or r.tags or r.bill or r.budget %}<span class="rc-marks">
+      {%- if r.category %}<span class="pill rc-mark" title="Kategorie in Firefly">{{ r.category }}</span>{% endif %}
+      {%- for t in r.tags or [] %}<span class="pill rc-mark rc-tag" title="Tag in Firefly">{{ t }}</span>{% endfor %}
+      {%- if r.bill %}<span class="pill rc-mark rc-bill" title="Firefly-Abo">{{ r.bill }}</span>{% endif %}
+      {%- if r.budget %}<span class="pill rc-mark rc-budget" title="Budget in Firefly">{{ r.budget }}</span>{% endif %}</span>{% endif %}
+    {% if r.account or r.iban or r.notes %}<small class="muted rc-extra">
+      {%- set parts = [] %}
+      {%- if r.account %}{% set _ = parts.append('von ' ~ r.account) %}{% endif %}
+      {%- if r.iban %}{% set _ = parts.append('IBAN ' ~ r.iban|iban) %}{% endif %}
+      {{- parts|join(' · ') }}{% if r.notes %}{{ ' · ' if parts }}Notiz: {{ r.notes|truncate(160) }}{% endif %}</small>{% endif %}
   </div>
   <div class="rc-amount">{{ r.amount|eur }}</div>
   <div class="rc-receipt">

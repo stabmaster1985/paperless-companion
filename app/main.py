@@ -81,6 +81,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
     templates = Jinja2Templates(directory=BASE / "templates")
     templates.env.filters["d"] = events.fmt_date
     templates.env.filters["eur"] = events.fmt_money
+    templates.env.filters["iban"] = lambda v: " ".join((v or "")[i:i + 4] for i in range(0, len(v or ""), 4))
 
     def fmt_ts(value) -> str:
         """Zeitpunkt (ISO-Text oder datetime, UTC) in lokaler Zeit: 21.10.2026 09:35."""
@@ -2408,6 +2409,13 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         elif state in receipts.STATES:
             query = query.where(ReceiptCheck.state == state)
         rows = session.scalars(query).all()
+        # Angaben aus Firefly (Kategorie, Konto …) für ältere Einträge aus dem Suchspeicher ergänzen – bis zum nächsten Abgleich
+        if (cached := (firefly_cache.data.get("withdrawals") or {}).get("txs")) and any(
+                r.account is None and r.category is None and not r.tags for r in rows):
+            by_id = {t.journal_id: t for t in cached}
+            for r in rows:
+                if r.account is None and r.category is None and not r.tags and (t := by_id.get(r.tx_id)):
+                    receipts.store_details(r, t)
         titles = {d.id: d.title for d in session.scalars(select(Document).where(
             Document.id.in_([r.document_id for r in rows if r.document_id] or [-1])))}
         fixed = receipts.fixed_documents(session)

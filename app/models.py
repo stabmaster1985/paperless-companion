@@ -333,6 +333,14 @@ class ReceiptCheck(Base):
     candidates: Mapped[list | None] = mapped_column(JSON)  # [{"id": 12, "title": ..., "reason": ...}]
     note: Mapped[str | None] = mapped_column(String)
     text_searched: Mapped[bool] = mapped_column(default=False, server_default="0")  # Betrag schon im Volltext gesucht
+    # Angaben aus Firefly, die beim Zuordnen helfen (werden bei jedem Abgleich aktualisiert)
+    category: Mapped[str | None] = mapped_column(String)
+    tags: Mapped[list | None] = mapped_column(JSON)
+    bill: Mapped[str | None] = mapped_column(String)  # Firefly-Abo
+    budget: Mapped[str | None] = mapped_column(String)
+    account: Mapped[str | None] = mapped_column(String)  # eigenes Konto, von dem abgebucht wurde
+    iban: Mapped[str | None] = mapped_column(String)  # IBAN des Empfängers
+    notes: Mapped[str | None] = mapped_column(Text)
     checked_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
