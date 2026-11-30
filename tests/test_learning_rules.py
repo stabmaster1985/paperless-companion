@@ -767,3 +767,29 @@ def test_receipts_show_firefly_details(client, mock_api):
     assert "Haus &amp; Garten" in page and ">Renovierung<" in page and ">Haushalt<" in page
     assert "von Girokonto · IBAN DE89 3704 0044 0532 0130 00" in page and "<strong>Notiz:</strong> Farbe fürs Bad" in page and "data-rc-show=\"notes\"" in page
     assert "renovierung" in page.split('id="tx-')[1].split(">")[0]  # im Schnellfilter-Text
+
+
+def test_receipts_bulk_ignore_and_hide_counterparties(client):
+    """Gesammelt: angehakte offene Buchungen „kein Beleg nötig“ bzw. ihre Empfänger ausblenden (auch die übrigen
+    Buchungen dieser Empfänger). Bereits erledigte Buchungen werden nicht angefasst."""
+    from app import receipts
+
+    with session_scope() as s:
+        for i, (who, state) in enumerate([("Tankstelle Nord", "missing"), ("Tankstelle Nord", "candidate"),
+                                          ("Supermarkt", "missing"), ("Bäckerei", "missing"), ("Kino", "linked")]):
+            s.add(ReceiptCheck(tx_id=f"b{i}", tx_group_id=f"gb{i}", tx_date=date(2026, 10, 1 + i), amount=60.0 + i,
+                               counterparty=who, state=state, category="Auto" if "Tank" in who else "Essen"))
+        s.flush()
+        ids = {r.tx_id: r.id for r in s.query(ReceiptCheck)}
+    page = client.get("/receipts").text
+    assert 'data-facet="category"' in page and 'id="rc-bulk"' in page and page.count('class="rc-pick"') == 4
+    r = client.post("/receipts-bulk", data={"op": "ignore", "id": [ids["b3"], ids["b4"]], "state": "open"})
+    assert "1 Buchung als „kein Beleg nötig“ markiert" in r.text  # die zugeordnete (b4) bleibt, wie sie ist
+    r = client.post("/receipts-bulk", data={"op": "ignore-counterparty", "id": [ids["b0"], ids["b2"]], "state": "open"})
+    assert "2 Empfänger ausgeblendet" in r.text and "3 Buchungen" in r.text
+    with session_scope() as s:
+        rows = {r.tx_id: r for r in s.query(ReceiptCheck)}
+        assert rows["b1"].state == "ignored" and rows["b1"].note == "Empfänger ausgeblendet"  # nicht angehakt, gleicher Empfänger
+        assert rows["b3"].state == "ignored" and rows["b3"].decided and rows["b4"].state == "linked"
+        assert {"Tankstelle Nord", "Supermarkt"} <= set(receipts.ignored_counterparties(s))
+    assert "Nichts angehakt" in client.post("/receipts-bulk", data={"op": "ignore", "state": "open"}).text

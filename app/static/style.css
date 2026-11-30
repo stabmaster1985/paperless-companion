@@ -969,3 +969,6 @@ body.rc-hide-notes .rc-note, body.rc-hide-ff .rc-ff { display: none; }
   font-size: .85rem; line-height: 1.4; box-shadow: 0 6px 20px rgba(0,0,0,.25); white-space: normal; }
 button .info-dot, a .info-dot, summary .info-dot { color: inherit; opacity: .75; margin-left: .3rem; }
 button .info-dot:hover, a .info-dot:hover, summary .info-dot:hover { opacity: 1; background: rgba(127,127,127,.25); color: inherit; }
+.rc-facet { width: auto; max-width: 12rem; padding: .3rem .4rem; font-size: .85rem; }
+.rc-pick { width: auto; margin: 0 .25rem 0 0; vertical-align: -2px; }
+.rc-bulk { position: sticky; top: 0; z-index: 20; background: var(--bg); padding: .4rem 0; margin-top: .25rem; align-items: center; }

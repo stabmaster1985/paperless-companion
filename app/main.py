@@ -2527,6 +2527,36 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         msg = f"„{doc.title or doc.id}“: Buchung vom {row.tx_date:%d.%m.%Y} {result}"
         return RedirectResponse(f"/receipts?state={quote(state)}&msg={quote(msg)}#tx-{row_id}", status_code=303)
 
+    @app.post("/receipts-bulk")
+    async def receipts_bulk(request: Request, session: Session = Depends(get_session)):
+        """Angehakte offene Buchungen gesammelt: „kein Beleg nötig“ oder ihre Empfänger künftig ausblenden."""
+        form = await request.form()
+        op, state = str(form.get("op") or ""), str(form.get("state") or "open")
+        ids = [int(i) for i in form.getlist("id") if str(i).isdigit()]
+        rows = [r for r in session.scalars(select(ReceiptCheck).where(ReceiptCheck.id.in_(ids or [-1])))
+                if r.state in ("missing", "candidate")]
+        if not rows:
+            msg = "Nichts angehakt"
+        elif op == "ignore":
+            for r in rows:
+                receipts.ignore(r)
+            msg = f"{len(rows)} Buchung{'en' if len(rows) != 1 else ''} als „kein Beleg nötig“ markiert"
+        elif op == "ignore-counterparty":
+            names = sorted({r.counterparty for r in rows if r.counterparty}, key=str.lower)
+            known = receipts.ignored_counterparties(session)
+            receipts.set_ignored_counterparties(session, [*known, *[n for n in names if n.lower() not in {k.lower() for k in known}]])
+            wanted = {n.lower() for n in names}
+            hidden = 0
+            for other in session.scalars(select(ReceiptCheck).where(ReceiptCheck.decided.is_(False))):
+                if (other.counterparty or "").lower() in wanted and other.state in ("missing", "candidate", "ignored"):
+                    other.state, other.note = "ignored", "Empfänger ausgeblendet"
+                    hidden += 1
+            shown = ", ".join(f"„{n}“" for n in names[:5]) + (f" und {len(names) - 5} weitere" if len(names) > 5 else "")
+            msg = f"{len(names)} Empfänger ausgeblendet ({shown}) – {hidden} Buchung{'en' if hidden != 1 else ''}"
+        else:
+            msg = "Unbekannte Aktion"
+        return RedirectResponse(f"/receipts?state={quote(state)}&msg={quote(msg)}", status_code=303)
+
     @app.post("/receipts/{row_id}/{action}")
     def receipts_action(row_id: int, action: str, doc_id: str = Form(""), state: str = Form("open"), mode: str = Form("doc"),
                         same_amount: str = Form(""),

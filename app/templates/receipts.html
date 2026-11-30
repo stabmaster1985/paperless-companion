@@ -7,8 +7,10 @@
 
 {% macro rc_row(r) %}
 <article class="rc-row st-{{ r.state }}" id="tx-{{ r.id }}"
+  data-category="{{ r.category or '' }}" data-tags="{{ (r.tags or [])|join('|') }}" data-account="{{ r.account or '' }}"
+  data-bill="{{ r.bill or '' }}" data-budget="{{ r.budget or '' }}"
   data-text="{{ (r.counterparty ~ ' ' ~ r.description ~ ' ' ~ ('%.2f'|format(r.amount)).replace('.', ',') ~ ' ' ~ (r.category or '') ~ ' ' ~ (r.tags or [])|join(' ') ~ ' ' ~ (r.bill or '') ~ ' ' ~ (r.budget or '') ~ ' ' ~ (r.account or '') ~ ' ' ~ (r.notes or ''))|lower }}">
-  <div class="rc-date">{{ r.tx_date|d }}<small class="rc-links" title="Buchung prüfen">{{ txlinks(r.tx_group_id, r.tx_date) }}</small></div>
+  <div class="rc-date">{% if r.state in ('missing', 'candidate') %}<input type="checkbox" form="rc-bulk" name="id" value="{{ r.id }}" class="rc-pick" onchange="rcCount()" aria-label="Buchung anhaken"> {% endif %}{{ r.tx_date|d }}<small class="rc-links" title="Buchung prüfen">{{ txlinks(r.tx_group_id, r.tx_date) }}</small></div>
   <div class="rc-who">
     <strong>{{ r.counterparty or 'unbekannt' }}</strong>
     {% if r.description %}<small>{{ r.description }}</small>{% endif %}
@@ -141,10 +143,26 @@
   </nav>
   {% if rows %}
   <div class="rc-tools">
-    <input type="search" id="rc-filter" placeholder="Filtern: Empfänger, Text, Betrag" aria-label="Liste filtern" oninput="rcFilter(this.value)">
+    <input type="search" id="rc-filter" placeholder="Filtern: Empfänger, Text, Betrag" aria-label="Liste filtern" oninput="rcFilter()">
     <span class="rc-sort">Sortieren:
       <a href="/receipts?state={{ state }}&sort=date" class="{{ 'active' if sort != 'amount' }}">Datum</a>
       <a href="/receipts?state={{ state }}&sort=amount" class="{{ 'active' if sort == 'amount' }}">Betrag</a></span>
+    {% set opts = namespace(category=[], tag=[], account=[], bill=[], budget=[]) %}
+    {% for r in rows %}
+      {% if r.category and r.category not in opts.category %}{% set opts.category = opts.category + [r.category] %}{% endif %}
+      {% for t in r.tags or [] %}{% if t not in opts.tag %}{% set opts.tag = opts.tag + [t] %}{% endif %}{% endfor %}
+      {% if r.account and r.account not in opts.account %}{% set opts.account = opts.account + [r.account] %}{% endif %}
+      {% if r.bill and r.bill not in opts.bill %}{% set opts.bill = opts.bill + [r.bill] %}{% endif %}
+      {% if r.budget and r.budget not in opts.budget %}{% set opts.budget = opts.budget + [r.budget] %}{% endif %}
+    {% endfor %}
+    {% for key, label, values in [('category', 'Kategorie', opts.category), ('tag', 'Tag', opts.tag), ('account', 'Konto', opts.account),
+                                  ('bill', 'Firefly-Abo', opts.bill), ('budget', 'Budget', opts.budget)] if values %}
+    <select class="rc-facet" data-facet="{{ key }}" onchange="rcFilter()" aria-label="Nach {{ label }} filtern">
+      <option value="">{{ label }}: alle</option>
+      {% for v in values|sort(case_sensitive=false) %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
+      {% if key != 'tag' %}<option value="-">– ohne –</option>{% endif %}
+    </select>
+    {% endfor %}
     <span class="rc-show">Anzeigen:
       <label><input type="checkbox" data-rc-show="notes" checked> Notizen</label>
       <label><input type="checkbox" data-rc-show="ff" checked> Firefly-Angaben</label></span>
@@ -152,6 +170,16 @@
   {% endif %}
 </div>
 
+{% if rows and state in ('open', 'missing', 'candidate') %}
+<form method="post" action="/receipts-bulk" id="rc-bulk" class="actions bulk-bar rc-bulk">
+  <input type="hidden" name="state" value="{{ state }}">
+  <span><strong>Angehakte (<span id="rc-n">0</span>):</strong></span>
+  <button class="small rc-act" name="op" value="ignore" title="Alle angehakten Buchungen als „kein Beleg nötig“ markieren (nur im Companion, rückgängig mit „wieder öffnen“)">kein Beleg nötig</button>
+  <button class="small rc-act" name="op" value="ignore-counterparty" title="Die Empfänger aller angehakten Buchungen künftig ausblenden – auch deren übrige und künftige Buchungen. Rückgängig unten unter „Ausgeblendete Empfänger“">Empfänger ausblenden</button>
+  <button type="button" class="small link" onclick="rcPick(true)" title="Alle Buchungen anhaken, die gerade zum Filter passen">alle sichtbaren anhaken</button>
+  <button type="button" class="small link" onclick="rcPick(false)">keine</button>
+</form>
+{% endif %}
 {% if rows %}
   {% if state == 'open' %}
     {{ rc_group("Vorschlag prüfen", rows|selectattr('state', 'equalto', 'candidate')|list,
@@ -225,12 +253,14 @@ function rcToast(text) {
 document.addEventListener('submit', async (e) => {
   const form = e.target;
   const action = form.getAttribute('action') || '';
-  if (form.method.toLowerCase() !== 'post' || !/^\/receipts\/\d+\//.test(action) || !form.closest('main')) return;
+  if (form.method.toLowerCase() !== 'post' || !/^\/receipts(\/\d+\/|-bulk$)/.test(action) || !form.closest('main')) return;
   e.preventDefault();
+  const body = new FormData(form, e.submitter);  // vor dem Sperren der Knöpfe – sonst fehlt der gedrückte Knopf
   form.querySelectorAll('button').forEach(b => b.disabled = true);
   const y = window.scrollY, filter = document.getElementById('rc-filter')?.value || '';
+  const facets = Object.fromEntries([...document.querySelectorAll('.rc-facet')].map(s => [s.dataset.facet, s.value]));
   try {
-    const r = await fetch(action, {method: 'POST', body: new FormData(form, e.submitter)});
+    const r = await fetch(action, {method: 'POST', body});
     if (!r.ok || !new URL(r.url).pathname.startsWith('/receipts')) { location.href = r.url; return; }
     const html = new DOMParser().parseFromString(await r.text(), 'text/html');
     const fresh = html.querySelector('main');
@@ -242,22 +272,43 @@ document.addEventListener('submit', async (e) => {
       [...new URL(r.url).searchParams].filter(([k]) => k !== 'msg')));
     rcBind();
     const input = document.getElementById('rc-filter');
-    if (input && filter) { input.value = filter; rcFilter(filter); }
+    if (input) input.value = filter;
+    document.querySelectorAll('.rc-facet').forEach(s => {
+      if (facets[s.dataset.facet] && [...s.options].some(o => o.value === facets[s.dataset.facet])) s.value = facets[s.dataset.facet];
+    });
+    rcFilter();
     window.scrollTo(0, y);
   } catch (err) {
     form.submit();  // im Zweifel klassisch absenden
   }
 });
-// Liste im Browser filtern (Empfänger, Verwendungszweck, Betrag)
-function rcFilter(q) {
-  q = q.trim().toLowerCase();
+// Liste im Browser filtern: Text (Empfänger, Verwendungszweck, Betrag, Notiz …) und Auswahl nach Kategorie, Tag, Konto …
+function rcFilter() {
+  const q = (document.getElementById('rc-filter')?.value || '').trim().toLowerCase();
+  const facets = [...document.querySelectorAll('.rc-facet')].filter(s => s.value).map(s => [s.dataset.facet, s.value]);
   let shown = 0;
   document.querySelectorAll('.rc-row').forEach(r => {
-    const hit = !q || r.dataset.text.includes(q);
+    let hit = !q || r.dataset.text.includes(q);
+    for (const [key, value] of facets) {
+      if (key === 'tag') hit = hit && r.dataset.tags.split('|').includes(value);
+      else hit = hit && (value === '-' ? !r.dataset[key] : r.dataset[key] === value);
+    }
     r.hidden = !hit; shown += hit;
+    if (!hit) { const box = r.querySelector('.rc-pick'); if (box) box.checked = false; }  // Ausgeblendetes nie mitschicken
   });
   document.querySelectorAll('.rc-group').forEach(g => { g.hidden = !g.querySelector('.rc-row:not([hidden])'); });
-  document.getElementById('rc-none').hidden = shown > 0;
+  const none = document.getElementById('rc-none'); if (none) none.hidden = shown > 0;
+  rcCount();
 }
+function rcCount() {
+  const n = document.querySelectorAll('.rc-pick:checked').length, out = document.getElementById('rc-n');
+  if (out) out.textContent = n;
+  document.querySelectorAll('.rc-bulk .rc-act').forEach(b => { b.disabled = n === 0; });
+}
+function rcPick(on) {
+  document.querySelectorAll('.rc-row:not([hidden]) .rc-pick').forEach(b => { b.checked = on; });
+  rcCount();
+}
+rcCount();
 </script>
 {% endblock %}
