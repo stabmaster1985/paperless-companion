@@ -189,6 +189,8 @@ def used_elsewhere(session: Session, exclude_doc: int | None = None) -> dict[str
         if (p := (doc.suggestions or {}).get("_payment")) and p.get("tx_id"):
             used.setdefault(p["tx_id"], doc.id)
     for row in session.scalars(select(ReceiptCheck).where(ReceiptCheck.state == "linked", ReceiptCheck.document_id.is_not(None))):
+        if (row.note or "").startswith("über Vertrag/Abo"):
+            continue  # nur über den Vertrag belegt – die Buchung kann noch eine Rechnung bezahlen
         used.setdefault(row.tx_id, row.document_id)
     return {tx: d for tx, d in used.items() if d != exclude_doc}
 

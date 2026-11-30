@@ -288,6 +288,7 @@ def check(session: Session, transactions: list[Transaction], settings: Settings,
     ignored = ignored_counterparties(session)
     learned, fixed = aliases(session), fixed_documents(session)
     abos, abo_skip = _abos(session), abo_excluded(session)
+    bound = contract_transactions(session)
     searches = 0
     start = min((tx.date for tx in transactions), default=date.today()) - timedelta(days=120)
     invoices = list(session.scalars(select(Invoice).options(selectinload(Invoice.document))))
@@ -309,18 +310,19 @@ def check(session: Session, transactions: list[Transaction], settings: Settings,
             session.add(row)
             existing[tx.journal_id] = row
         counts["checked"] += 1
-        if row.decided:
-            continue
+        if row.decided and not (row.state == "ignored" and tx.journal_id in bound):
+            continue  # deine Entscheidung – außer „kein Beleg nötig“ bei einer Buchung, die zu einem Vertrag gehört
         if tx.journal_id in linked:
             row.state, row.document_id, row.candidates = "linked", linked[tx.journal_id], None
             row.note = PAYMENT_NOTE
-        elif _is_ignored(tx.counterparty, ignored):
-            row.state, row.candidates, row.note = "ignored", None, "Empfänger ausgeblendet"
-        elif abo := abo_for(abos, tx.counterparty, tx.date, tx.journal_id, abo_skip, tx.description):
-            row.state, row.candidates, row.note = "ignored", None, f"{ABO_NOTE}: {abo.label}"
         elif (target := fixed_target(session, fixed.get(party_key(tx.counterparty)), tx.date, tx.amount))[0]:
             row.state, row.document_id, row.candidates = "linked", target[0], None
             row.note = target[1]
+        elif contract := bound.get(tx.journal_id) or abo_for(abos, tx.counterparty, tx.date, tx.journal_id, abo_skip,
+                                                              tx.description):
+            link_contract(row, contract)  # belegt durch den Vertrag/das Abo
+        elif _is_ignored(tx.counterparty, ignored):
+            row.state, row.candidates, row.note = "ignored", None, "Empfänger ausgeblendet"
         elif cands := candidates_for(session, tx, invoices, docs, learned, paid_elsewhere - {linked.get(tx.journal_id)}):
             row.state, row.candidates, row.note = "candidate", cands, None
         else:
@@ -403,7 +405,41 @@ def ignore(row: ReceiptCheck, note: str = "kein Beleg nötig") -> None:
 
 
 PAYMENT_NOTE = "über den Zahlungsabgleich"
-ABO_NOTE = "Abo ohne Dokument"
+ABO_NOTE = "Abo ohne Dokument"  # frühere Fassung: Abo-Buchungen standen unter „kein Beleg nötig“
+CONTRACT_NOTE = "über Vertrag/Abo"  # Buchung gehört zu einem Vertrag, Abo oder einer Zahlungspflicht (Bescheid)
+
+
+def is_contract_link(row) -> bool:
+    """Belegt nur über den Vertrag (kein eigenes Dokument je Buchung) – zählt nicht als „Dokument bezahlt“."""
+    return (row.note or "").startswith(CONTRACT_NOTE)
+
+
+def contract_transactions(session: Session) -> dict:
+    """tx_id -> Vertrag: Buchungen, die zu einem Vertrag/Abo/Bescheid gehören (erkannte bzw. zugeordnete Serien)."""
+    from app.models import Contract
+    from app.recurring import stored  # lokal: recurring importiert receipts
+
+    out: dict = {}
+    contracts: dict = {}
+    for s in stored(session):
+        if not s.contract_id:
+            continue
+        c = contracts.get(s.contract_id) or session.get(Contract, s.contract_id)
+        if c is None:
+            continue
+        contracts[c.id] = c
+        for t in s.tx_ids:
+            out[t] = c
+    return out
+
+
+def link_contract(row, contract) -> bool:
+    """Buchung als über den Vertrag belegt markieren. Gibt True zurück, wenn sich etwas geändert hat."""
+    note = f"{CONTRACT_NOTE}: {contract.label}"
+    if row.state == "linked" and row.note == note and row.document_id == contract.document_id and not row.decided:
+        return False
+    row.state, row.document_id, row.candidates, row.note, row.decided = "linked", contract.document_id, None, note, False
+    return True
 
 
 def _abos(session: Session) -> list:
@@ -438,25 +474,36 @@ def abo_for(abos: list, counterparty: str, day: date, tx_id: str | None = None, 
 
 
 def sync_payments(session: Session) -> int:
-    """Belegseite mit den Zahlungen an Rechnungen abgleichen, ohne auf den nächsten Firefly-Lauf zu warten:
-    Eine Buchung, die du an einer Rechnung als Zahlung bzw. Teilzahlung übernommen hast, gilt sofort als belegt –
-    und wird wieder offen, wenn du die Zahlung dort löst. Deine eigenen Entscheidungen bleiben unangetastet."""
+    """Belegseite mit den Zahlungen an Rechnungen und den Verträgen abgleichen, ohne auf den nächsten Firefly-Lauf zu
+    warten: Eine Buchung, die du an einer Rechnung als Zahlung bzw. Teilzahlung übernommen hast, gilt sofort als belegt –
+    und wird wieder offen, wenn du die Zahlung dort löst. Buchungen, die zu einem Vertrag, Abo oder einer
+    Zahlungspflicht gehören, gelten als über den Vertrag belegt (auch wenn sie vorher unter „kein Beleg nötig“ standen).
+    Deine übrigen Entscheidungen bleiben unangetastet."""
     linked = _linked_transactions(session)
     abos, abo_skip = _abos(session), abo_excluded(session)
+    bound = contract_transactions(session)
     changed = 0
-    for row in session.scalars(select(ReceiptCheck).where(ReceiptCheck.decided.is_(False))):
+    for row in session.scalars(select(ReceiptCheck).where(
+            (ReceiptCheck.decided.is_(False)) | (ReceiptCheck.state == "ignored"))):
+        contract = bound.get(row.tx_id) or abo_for(abos, row.counterparty, row.tx_date, row.tx_id, abo_skip, row.description)
+        if row.decided:  # „kein Beleg nötig“ von dir – nur bei Buchungen eines Vertrags umstellen
+            if contract is not None and link_contract(row, contract):
+                changed += 1
+            continue
         doc_id = linked.get(row.tx_id)
-        abo = abo_for(abos, row.counterparty, row.tx_date, row.tx_id, abo_skip, row.description) if doc_id is None else None
-        if doc_id is not None and (row.state != "linked" or row.document_id != doc_id):
-            row.state, row.document_id, row.candidates, row.note = "linked", doc_id, row.candidates, PAYMENT_NOTE
-            changed += 1
-        elif doc_id is None and row.state == "linked" and row.note == PAYMENT_NOTE:
+        if doc_id is not None:
+            if row.state != "linked" or row.document_id != doc_id or row.note != PAYMENT_NOTE:
+                row.state, row.document_id, row.note = "linked", doc_id, PAYMENT_NOTE
+                changed += 1
+            continue
+        if row.state == "linked" and row.note == PAYMENT_NOTE:
             reopen(row)
             changed += 1
-        if abo is not None and row.state in ("missing", "candidate"):
-            row.state, row.note = "ignored", f"{ABO_NOTE}: {abo.label}"  # belegt durch das Abo
-            changed += 1
-        elif abo is None and row.state == "ignored" and (row.note or "").startswith(ABO_NOTE):
+        old_abo = row.state == "ignored" and (row.note or "").startswith(ABO_NOTE)
+        if contract is not None and (row.state in ("missing", "candidate") or old_abo or is_contract_link(row)
+                                     or row.state == "ignored"):
+            changed += link_contract(row, contract)
+        elif contract is None and (old_abo or is_contract_link(row)):
             reopen(row)
             changed += 1
     return changed

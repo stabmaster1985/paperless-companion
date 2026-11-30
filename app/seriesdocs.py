@@ -46,6 +46,8 @@ def tx_documents(session: Session) -> dict[str, dict]:
         if (p := (doc.suggestions or {}).get("_payment")) and p.get("tx_id"):
             out.setdefault(p["tx_id"], {"doc_id": doc.id, "state": "inbox"})
     for row in session.scalars(select(ReceiptCheck).where(ReceiptCheck.state == "linked", ReceiptCheck.document_id.is_not(None))):
+        if receipts.is_contract_link(row):
+            continue  # nur über den Vertrag belegt – eine Rechnung je Buchung fehlt noch
         if out.get(row.tx_id, {}).get("state") in (None, "suggested") and row.decided:
             out[row.tx_id] = {"doc_id": row.document_id, "state": "confirmed"}
         else:

@@ -40,7 +40,7 @@ def test_abo_from_recurring_payment(client):
     client.get("/receipts")
     with session_scope() as s:
         row = s.query(ReceiptCheck).filter_by(tx_id="Str11").one()
-        assert row.state == "ignored" and row.note == "Abo ohne Dokument: Streamingdienst AG"
+        assert row.state == "linked" and row.note == "über Vertrag/Abo: Streamingdienst AG"  # belegt durch das Abo
 
 
 def test_edit_attach_and_delete_abo(client):
@@ -84,7 +84,7 @@ def test_exclude_bookings_from_abo_and_free_them(client):
     client.post("/recurring/action", data={"action": "abo", "key": key})
     client.get("/receipts")
     with session_scope() as s:
-        assert s.query(ReceiptCheck).filter_by(tx_id="odd1").one().state == "ignored"  # erst mal vom Abo erfasst
+        assert s.query(ReceiptCheck).filter_by(tx_id="odd1").one().state == "linked"  # erst mal vom Abo erfasst
     r = client.post("/recurring/bookings", data={"key": key, "exclude_one": "odd1"})
     assert "auf der Belegseite wieder frei" in r.text
     with session_scope() as s:
@@ -192,3 +192,40 @@ def test_two_policies_same_payee_same_day(client):
     r = client.post("/recurring/bookings", data={"key": target.key, "tx": target.tx_ids[:5], "op": "split-contract",
                                                  "contract_id": str(cid)})
     assert "gehören jetzt zu" in r.text
+
+
+def test_contract_bookings_are_covered_not_ignored(client):
+    """Buchungen eines Vertrags/Abos gelten als über den Vertrag belegt – auch frühere „kein Beleg nötig“-Einträge
+    (von dir oder aus der alten Abo-Logik) und von Hand zugeordnete Buchungen eines anderen Empfängers (PayPal).
+    Rechnungen können sie trotzdem noch bezahlen; wird die Buchung herausgenommen, ist sie wieder offen."""
+    from app import payments, receipts
+    from app.firefly import Transaction
+
+    txs = [Transaction(journal_id=f"pp{i}", group_id=f"gpp{i}", date=date(2026, 5 + i, 12), amount=9.95,
+                       counterparty="PayPal Europe", iban=None, description="Hörbuchclub", text="") for i in range(3)]
+    with session_scope() as s:
+        doc = Document(id=950, title="Mitgliedschaft Hörbuchclub", kind="contract", tags=[], review_state="confirmed")
+        doc.contract = Contract(name="Hörbuchclub", provider="Hörbuchclub")
+        s.add(doc)
+        s.flush()
+        cid = doc.contract.id
+        s.add(ReceiptCheck(tx_id="pp0", tx_group_id="gpp0", tx_date=txs[0].date, amount=9.95, counterparty="PayPal Europe",
+                           state="ignored", decided=True, note="kein Beleg nötig"))  # deine frühere Entscheidung
+        s.add(ReceiptCheck(tx_id="pp1", tx_group_id="gpp1", tx_date=txs[1].date, amount=9.95, counterparty="PayPal Europe",
+                           state="ignored", note="Abo ohne Dokument: Hörbuchclub"))  # alte Abo-Logik
+        s.add(ReceiptCheck(tx_id="pp2", tx_group_id="gpp2", tx_date=txs[2].date, amount=9.95, counterparty="PayPal Europe",
+                           state="missing"))
+        recurring.assign(s, cid, txs)
+        receipts.sync_payments(s)
+    with session_scope() as s:
+        rows = {r.tx_id: r for r in s.query(ReceiptCheck)}
+        for t in ("pp0", "pp1", "pp2"):
+            assert rows[t].state == "linked" and rows[t].document_id == 950 and rows[t].note == "über Vertrag/Abo: Hörbuchclub"
+            assert not rows[t].decided
+        assert "pp0" not in payments.used_elsewhere(s)  # eine Rechnung darf die Buchung noch bezahlen
+    page = client.get("/receipts?state=linked").text
+    assert "über Vertrag/Abo: Hörbuchclub" in page
+    key = next(x.key for x in recurring.stored(session_scope().__enter__()) if x.contract_id == cid)
+    client.post("/recurring/bookings", data={"key": key, "exclude_one": "pp2"})
+    with session_scope() as s:
+        assert s.query(ReceiptCheck).filter_by(tx_id="pp2").one().state == "missing"
