@@ -12,16 +12,17 @@
   <div class="rc-who">
     <strong>{{ r.counterparty or 'unbekannt' }}</strong>
     {% if r.description %}<small>{{ r.description }}</small>{% endif %}
-    {% if r.category or r.tags or r.bill or r.budget %}<span class="rc-marks">
+    {% if r.category or r.tags or r.bill or r.budget %}<span class="rc-marks rc-ff">
       {%- if r.category %}<span class="pill rc-mark" title="Kategorie in Firefly">{{ r.category }}</span>{% endif %}
       {%- for t in r.tags or [] %}<span class="pill rc-mark rc-tag" title="Tag in Firefly">{{ t }}</span>{% endfor %}
       {%- if r.bill %}<span class="pill rc-mark rc-bill" title="Firefly-Abo">{{ r.bill }}</span>{% endif %}
       {%- if r.budget %}<span class="pill rc-mark rc-budget" title="Budget in Firefly">{{ r.budget }}</span>{% endif %}</span>{% endif %}
-    {% if r.account or r.iban or r.notes %}<small class="muted rc-extra">
+    {% if r.account or r.iban %}<small class="muted rc-extra rc-ff">
       {%- set parts = [] %}
       {%- if r.account %}{% set _ = parts.append('von ' ~ r.account) %}{% endif %}
       {%- if r.iban %}{% set _ = parts.append('IBAN ' ~ r.iban|iban) %}{% endif %}
-      {{- parts|join(' · ') }}{% if r.notes %}{{ ' · ' if parts }}Notiz: {{ r.notes|truncate(160) }}{% endif %}</small>{% endif %}
+      {{- parts|join(' · ') }}</small>{% endif %}
+    {% if r.notes %}<small class="rc-note" title="Notiz in Firefly"><strong>Notiz:</strong> {{ r.notes }}</small>{% endif %}
   </div>
   <div class="rc-amount">{{ r.amount|eur }}</div>
   <div class="rc-receipt">
@@ -144,6 +145,9 @@
     <span class="rc-sort">Sortieren:
       <a href="/receipts?state={{ state }}&sort=date" class="{{ 'active' if sort != 'amount' }}">Datum</a>
       <a href="/receipts?state={{ state }}&sort=amount" class="{{ 'active' if sort == 'amount' }}">Betrag</a></span>
+    <span class="rc-show">Anzeigen:
+      <label><input type="checkbox" data-rc-show="notes" checked> Notizen</label>
+      <label><input type="checkbox" data-rc-show="ff" checked> Firefly-Angaben</label></span>
   </div>
   {% endif %}
 </div>
@@ -196,9 +200,54 @@ function receiptSearch(input) {
   }, 300);
 }
 // Suchfeld beim Aufklappen gleich fokussieren
-document.querySelectorAll('.rc-search').forEach(d => d.addEventListener('toggle', () => {
-  if (d.open) d.querySelector('input').focus();
-}));
+function rcBind() {
+  document.querySelectorAll('.rc-search').forEach(d => d.addEventListener('toggle', () => {
+    if (d.open) d.querySelector('input').focus();
+  }));
+  // Notizen / Firefly-Angaben ein- und ausblenden (im Browser gemerkt)
+  document.querySelectorAll('[data-rc-show]').forEach((box) => {
+    const key = 'rc-show-' + box.dataset.rcShow;
+    try { box.checked = localStorage.getItem(key) !== '0'; } catch (e) { /* privates Fenster */ }
+    const apply = () => document.body.classList.toggle('rc-hide-' + box.dataset.rcShow, !box.checked);
+    box.onchange = () => { try { localStorage.setItem(key, box.checked ? '1' : '0'); } catch (e) { /* egal */ } apply(); };
+    apply();
+  });
+}
+rcBind();
+// Aktionen ohne Neuladen: im Hintergrund senden, Liste an Ort und Stelle ersetzen, Position behalten
+function rcToast(text) {
+  if (!text) return;
+  let t = document.getElementById('rc-toast');
+  if (!t) { t = document.createElement('div'); t.id = 'rc-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = text; t.classList.add('show');
+  clearTimeout(t._timer); t._timer = setTimeout(() => t.classList.remove('show'), 4000);
+}
+document.addEventListener('submit', async (e) => {
+  const form = e.target;
+  const action = form.getAttribute('action') || '';
+  if (form.method.toLowerCase() !== 'post' || !/^\/receipts\/\d+\//.test(action) || !form.closest('main')) return;
+  e.preventDefault();
+  form.querySelectorAll('button').forEach(b => b.disabled = true);
+  const y = window.scrollY, filter = document.getElementById('rc-filter')?.value || '';
+  try {
+    const r = await fetch(action, {method: 'POST', body: new FormData(form, e.submitter)});
+    if (!r.ok || !new URL(r.url).pathname.startsWith('/receipts')) { location.href = r.url; return; }
+    const html = new DOMParser().parseFromString(await r.text(), 'text/html');
+    const fresh = html.querySelector('main');
+    const note = fresh.querySelector('.notice');
+    rcToast(note ? note.textContent.trim() : 'Gespeichert');
+    if (note) note.remove();
+    document.querySelector('main').innerHTML = fresh.innerHTML;
+    history.replaceState(null, '', new URL(r.url).pathname + '?' + new URLSearchParams(
+      [...new URL(r.url).searchParams].filter(([k]) => k !== 'msg')));
+    rcBind();
+    const input = document.getElementById('rc-filter');
+    if (input && filter) { input.value = filter; rcFilter(filter); }
+    window.scrollTo(0, y);
+  } catch (err) {
+    form.submit();  // im Zweifel klassisch absenden
+  }
+});
 // Liste im Browser filtern (Empfänger, Verwendungszweck, Betrag)
 function rcFilter(q) {
   q = q.trim().toLowerCase();

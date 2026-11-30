@@ -942,3 +942,12 @@ tr.muted-row td { opacity: .65; }
 .rc-bill { background: #7c3aed; color: #fff; }
 .rc-budget { background: #b45309; color: #fff; }
 .rc-extra { display: block; margin-top: .15rem; }
+.rc-note { display: block; margin-top: .2rem; padding: .15rem .45rem; border-left: 3px solid var(--accent); background: var(--bg); white-space: pre-line; }
+.rc-show { display: inline-flex; gap: .6rem; align-items: center; font-size: .85rem; color: var(--muted); }
+.rc-show label { display: inline-flex; gap: .25rem; align-items: center; }
+.rc-show input { width: auto; margin: 0; }
+body.rc-hide-notes .rc-note, body.rc-hide-ff .rc-ff { display: none; }
+#rc-toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translate(-50%, 1rem); max-width: min(90vw, 40rem);
+  background: var(--text, #1f2937); color: var(--bg, #fff); padding: .6rem 1rem; border-radius: .5rem; opacity: 0;
+  pointer-events: none; transition: opacity .2s, transform .2s; z-index: 50; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
+#rc-toast.show { opacity: 1; transform: translate(-50%, 0); }

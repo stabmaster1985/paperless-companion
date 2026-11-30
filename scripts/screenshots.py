@@ -278,7 +278,7 @@ def start_demo(data: Path, port: int) -> None:
         for i, (who, text, amount, day, state, cands, extra) in enumerate([
                 ("Online-Versand Muster", "Bestellung 302-1234567", 49.99, date(2026, 11, 2), "candidate",
                  [cand(1, "gleicher Betrag"), cand(3, "gleicher Absender, Datum in der Nähe")],
-                 {"category": "Einkauf", "account": "Girokonto"}),
+                 {"category": "Einkauf", "account": "Girokonto", "notes": "Wanderschuhe, Rücksendung angemeldet"}),
                 ("Elektro Beispiel GmbH", "RE 2026-0815 Waschmaschine", 649.0, date(2026, 10, 28), "missing", None,
                  {"category": "Haushalt", "tags": ["Garantie"], "account": "Girokonto", "iban": "DE02120300000000202051"}),
                 ("Bezahldienst Muster", "1043928475 Online-Shop", 23.8, date(2026, 10, 25), "missing", None,

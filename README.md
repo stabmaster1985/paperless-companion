@@ -154,7 +154,8 @@ und auf welcher Seite du danach gelandet bist; je Dokument auch auf der Dokument
 **Belege** – Abbuchungen aus Firefly III ohne Dokument in Paperless. Oben stehen die mit gefundenem Vorschlag
 (ein Klick genügt), darunter die, zu denen noch ein Beleg fehlt. Jede Buchung zeigt die Angaben aus Firefly, die beim
 Zuordnen helfen – Kategorie, Tags, Firefly-Abo, Budget, das Konto, von dem abgebucht wurde, die IBAN des Empfängers und
-die Notiz; der Filter findet Buchungen auch darüber. Buchungen, die zu einem Vertrag, Abo oder einer
+die Notiz; der Filter findet Buchungen auch darüber, und „Anzeigen“ blendet Notizen bzw. Firefly-Angaben ein oder aus.
+Aktionen wie „kein Beleg nötig“ oder „Das ist der Beleg“ laufen ohne Neuladen – die Liste bleibt an ihrer Stelle. Buchungen, die zu einem Vertrag, Abo oder einer
 Zahlungspflicht (Bescheid) gehören, gelten als „über Vertrag/Abo“ belegt – nicht als „kein Beleg nötig“; eine konkrete
 Rechnung kann ihnen trotzdem noch zugeordnet werden.
 

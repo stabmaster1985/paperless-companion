@@ -765,5 +765,5 @@ def test_receipts_show_firefly_details(client, mock_api):
         assert row.iban == "DE89370400440532013000" and row.notes == "Farbe fürs Bad"
     page = client.get("/receipts").text
     assert "Haus &amp; Garten" in page and ">Renovierung<" in page and ">Haushalt<" in page
-    assert "von Girokonto · IBAN DE89 3704 0044 0532 0130 00" in page and "Notiz: Farbe fürs Bad" in page
+    assert "von Girokonto · IBAN DE89 3704 0044 0532 0130 00" in page and "<strong>Notiz:</strong> Farbe fürs Bad" in page and "data-rc-show=\"notes\"" in page
     assert "renovierung" in page.split('id="tx-')[1].split(">")[0]  # im Schnellfilter-Text
