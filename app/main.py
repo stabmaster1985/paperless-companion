@@ -1378,7 +1378,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         return RedirectResponse("/contracts", status_code=303)
 
     @app.get("/invoices", response_class=HTMLResponse)
-    def invoices(request: Request, status: str = "open", doc: str = "", msg: str = "", session: Session = Depends(get_session)):
+    def invoices(request: Request, status: str = "open", doc: str = "", absender: str = "", von: str = "", bis: str = "",
+                 msg: str = "", session: Session = Depends(get_session)):
         query = select(Invoice).order_by(Invoice.due_date.asc().nulls_last())
         if status in ("open", "paid"):
             query = query.where(Invoice.status == status)
@@ -1399,8 +1400,27 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         refund_hits = list(session.scalars(select(Invoice).where(Invoice.refund_suggestion.is_not(None))))
         if status == "partial":
             rows = [i for i in rows if i.id in with_parts]
+        # Filter: Absender (alle Wörter in Aussteller, Korrespondent oder Titel) und Datum (Rechnungsdatum, sonst Fälligkeit)
+        words = absender.lower().split()
+        try:
+            start = pipeline.coerce("date", von or None)
+            end = pipeline.coerce("date", bis or None)
+        except ValueError:
+            start = end = None
+        if words or start or end:
+            def keep(i: Invoice) -> bool:
+                hay = " ".join(x for x in (i.issuer, i.document.correspondent if i.document else None,
+                                           i.document.title if i.document else None) if x).lower()
+                day = invoice_day(i)
+                return (all(w in hay for w in words) and (not start or (day is not None and day >= start))
+                        and (not end or (day is not None and day <= end)))
+            rows = [i for i in rows if keep(i)]
+        filters = {k: v for k, v in {"doc": doc, "absender": absender.strip(), "von": von, "bis": bis}.items() if v}
+        issuers = sorted({i.issuer for i in session.scalars(select(Invoice)) if i.issuer}, key=str.lower)
         return render(
             request, "invoices.html", invoices=rows, status=status, doc=doc, virtual_count=virtual_count, parts=parts,
+            absender=absender.strip(), von=von, bis=bis, filters=filters, issuers=issuers, invoice_day=invoice_day,
+            back_url="/invoices?" + urlencode([(k, v) for k, v in request.query_params.multi_items() if k != "msg"]),
             with_parts=with_parts, reminders=reminders,
             refund_hits=refund_hits,
             invoice_choices=sorted(session.scalars(select(Invoice).where(Invoice.document_id.is_not(None))),  # für Mahnungen
@@ -1408,6 +1428,53 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             matches=payments.suggestions(session), msg=msg, SOURCE_LABELS=pipeline.SOURCE_LABELS,
             firefly_enabled=settings.firefly_enabled,
         )
+
+    def invoice_day(i: Invoice) -> date | None:
+        """Datum einer Rechnung für Filter und Sortierung: Rechnungsdatum, sonst Fälligkeit, sonst Dokumentdatum."""
+        return i.invoice_date or i.due_date or (i.document.created if i.document else None)
+
+    @app.post("/invoices-bulk")
+    async def invoices_bulk(request: Request, session: Session = Depends(get_session)):
+        """Angehakte Rechnungen gesammelt als bezahlt markieren (Datum wählbar) oder wieder öffnen.
+        Bei Rechnungen mit Dokument wird der Status für Paperless nur vorgemerkt."""
+        form = await request.form()
+        back = safe_back(str(form.get("back") or ""), "/invoices")
+        ids = [int(i) for i in form.getlist("id") if str(i).isdigit()]
+        rows = list(session.scalars(select(Invoice).where(Invoice.id.in_(ids or [-1]))))
+        op, mode = str(form.get("op") or ""), str(form.get("when") or "due")
+        count = 0
+        if op == "paid":
+            try:
+                fixed = pipeline.coerce("date", form.get("paid_date") or None)
+            except ValueError:
+                fixed = None
+            if mode == "date" and fixed is None:
+                return RedirectResponse(f"{back}{'&' if '?' in back else '?'}msg={quote('Bitte ein Datum wählen')}",
+                                        status_code=303)
+            for inv in rows:
+                if inv.status == "paid":
+                    continue
+                day = fixed if mode == "date" else today() if mode == "today" else (inv.due_date or inv.invoice_date or today())
+                mqtt.set_paid(inv, day)
+                count += 1
+            msg = f"{count} Rechnung{'en' if count != 1 else ''} als bezahlt markiert" + (
+                " – bei Rechnungen mit Dokument für Paperless vorgemerkt" if any(i.document_id for i in rows) else "")
+        elif op == "open":
+            for inv in rows:
+                if inv.status != "paid":
+                    continue
+                inv.status, inv.paid_on = "open", None
+                if inv.document is not None:
+                    inv.document.writeback_pending = True
+                    pipeline.set_source(inv.document, "status", "manual", confirmed=True)
+                    pipeline.clear_source(inv.document, "paid_on")
+                count += 1
+            msg = f"{count} Rechnung{'en' if count != 1 else ''} wieder offen"
+        else:
+            msg = "Nichts angehakt" if not rows else "Unbekannte Aktion"
+        if count:
+            request_worker(app)
+        return RedirectResponse(f"{back}{'&' if '?' in back else '?'}msg={quote(msg)}", status_code=303)
 
     # ------------------------------------------------------------------ Rechnungen ohne Dokument
 

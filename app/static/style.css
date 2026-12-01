@@ -974,3 +974,10 @@ button .info-dot:hover, a .info-dot:hover, summary .info-dot:hover { opacity: 1;
 .rc-bulk { position: sticky; top: 0; z-index: 20; background: var(--bg); padding: .4rem 0; margin-top: .25rem; align-items: center; }
 .inv-toolbar { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; }
 .inv-doc-filter a { font-size: .9rem; }
+.inv-filter { align-items: flex-end; margin-top: .5rem; }
+.inv-filter label { display: flex; flex-direction: column; font-size: .85rem; }
+.inv-filter input { width: auto; }
+.inv-pick-col { width: 1.6rem; padding-right: 0; }
+.inv-pick { width: auto; margin: 0; }
+.inv-when { display: inline-flex; gap: .3rem; align-items: center; font-size: .85rem; }
+.inv-when select, .inv-when input { width: auto; padding: .2rem .3rem; }

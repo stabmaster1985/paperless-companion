@@ -90,7 +90,9 @@
   {% endfor %}
 </section>
 {% endif %}
-{% set dq = '&doc=' ~ doc if doc else '' %}
+{% set dq = ('&' ~ (filters|urlencode)) if filters else '' %}
+{% set fq_nodoc = filters.copy() %}{% set _ = fq_nodoc.pop('doc', none) %}
+{% set fq = ('&' ~ (fq_nodoc|urlencode)) if fq_nodoc else '' %}
 <div class="inv-toolbar">
 <nav class="tabs">
   <a href="/invoices?status=open{{ dq }}" class="{{ 'active' if status == 'open' }}">Offen</a>
@@ -100,19 +102,42 @@
 </nav>
 {% if virtual_count %}
 <nav class="tabs inv-doc-filter" aria-label="Nach Dokument filtern">
-  <a href="/invoices?status={{ status }}" class="{{ 'active' if not doc }}">alle Rechnungen</a>
-  <a href="/invoices?status={{ status }}&doc=none" class="{{ 'active' if doc == 'none' }}" title="Nur Rechnungen ohne Dokument in Paperless (nur im Companion erfasst)">ohne Dokument ({{ virtual_count }})</a>
-  <a href="/invoices?status={{ status }}&doc=with" class="{{ 'active' if doc == 'with' }}" title="Nur Rechnungen mit Dokument in Paperless">mit Dokument</a>
+  <a href="/invoices?status={{ status }}{{ fq }}" class="{{ 'active' if not doc }}">alle Rechnungen</a>
+  <a href="/invoices?status={{ status }}&doc=none{{ fq }}" class="{{ 'active' if doc == 'none' }}" title="Nur Rechnungen ohne Dokument in Paperless (nur im Companion erfasst)">ohne Dokument ({{ virtual_count }})</a>
+  <a href="/invoices?status={{ status }}&doc=with{{ fq }}" class="{{ 'active' if doc == 'with' }}" title="Nur Rechnungen mit Dokument in Paperless">mit Dokument</a>
 </nav>
 {% endif %}
 </div>
+<form method="get" action="/invoices" class="filters inv-filter">
+  <input type="hidden" name="status" value="{{ status }}">{% if doc %}<input type="hidden" name="doc" value="{{ doc }}">{% endif %}
+  <label>Absender <input type="search" name="absender" value="{{ absender }}" list="inv-issuers" placeholder="Name oder Teil davon"></label>
+  <datalist id="inv-issuers">{% for n in issuers %}<option value="{{ n }}">{% endfor %}</datalist>
+  <label>Datum von <input type="date" name="von" value="{{ von }}"></label>
+  <label>bis <input type="date" name="bis" value="{{ bis }}"></label>
+  <button class="small primary" title="Liste nach Absender und Datum (Rechnungsdatum, sonst Fälligkeit) filtern">Filtern</button>
+  {% if absender or von or bis %}<a class="small" href="/invoices?status={{ status }}{{ '&doc=' ~ doc if doc else '' }}">Filter zurücksetzen</a>{% endif %}
+</form>
 {% if invoices %}
+<form method="post" action="/invoices-bulk" id="inv-bulk" class="actions bulk-bar rc-bulk">
+  <input type="hidden" name="back" value="{{ back_url }}">
+  <span><strong>Angehakte (<span id="inv-n">0</span>):</strong></span>
+  <button class="small inv-act" name="op" value="paid" title="Angehakte offene Rechnungen als bezahlt markieren – bei Rechnungen mit Dokument wird der Status für Paperless nur vorgemerkt">als bezahlt markieren</button>
+  <label class="inv-when">bezahlt am
+    <select name="when" onchange="this.form.querySelector('[name=paid_date]').hidden = this.value !== 'date'">
+      <option value="due">Fälligkeit (sonst Rechnungsdatum)</option><option value="today">heute</option><option value="date">Datum …</option></select>
+    <input type="date" name="paid_date" hidden></label>
+  <button class="small link inv-act" name="op" value="open" title="Angehakte bezahlte Rechnungen wieder auf offen setzen">wieder offen</button>
+  <button type="button" class="small link" onclick="invPick(true)" title="Alle Rechnungen der gefilterten Liste anhaken">alle anhaken</button>
+  <button type="button" class="small link" onclick="invPick(false)">keine</button>
+  <small class="muted">{{ invoices|length }} Rechnung{{ 'en' if invoices|length != 1 }} · {{ invoices|sum(attribute='open_amount')|default(0)|eur if status == 'open' else invoices|map(attribute='amount')|select|sum|eur }}</small>
+</form>
 <div class="table-wrap"><table class="list">
-  <thead><tr><th>Aussteller</th><th>Betrag</th><th>Fällig</th><th class="hide-sm">Nr.</th><th></th></tr></thead>
+  <thead><tr><th class="inv-pick-col"></th><th>Aussteller</th><th>Betrag</th><th>Fällig</th><th class="hide-sm">Nr.</th><th></th></tr></thead>
   <tbody>
   {% for i in invoices %}
     {% set overdue = i.status == 'open' and i.payment_method != 'debit' and i.due_date and i.due_date < today %}
     <tr class="{{ 'overdue' if overdue }}">
+      <td class="inv-pick-col"><input type="checkbox" form="inv-bulk" name="id" value="{{ i.id }}" class="inv-pick" onchange="invCount()" aria-label="Rechnung anhaken"></td>
       <td><a href="{{ i.url }}">{{ i.title }}</a> {% if i.virtual %}<span class="tag" title="Nur im Companion – kein Dokument in Paperless">ohne Dokument</span>{% else %}{{ doclink(i.document_id) }}{% endif %}
         {%- if i.reminders %} <span class="tag tag-overdue" title="{% for r in i.reminders %}Mahnung vom {{ r.date[8:10] }}.{{ r.date[5:7] }}.{{ r.date[:4] }}{% if r.fee %}, Gebühr {{ r.fee|eur }}{% endif %}{{ '; ' if not loop.last }}{% endfor %}">{{ i.reminders|length }}× gemahnt</span>{% endif %}</td>
       <td class="nowrap">{{ i.amount|eur }}{% if i.paid_amount and i.status == 'open' %}<br><small class="muted" title="Teilzahlungen: {{ i.paid_amount|eur }} bezahlt">noch {{ i.open_amount|eur }} offen</small>{% endif %}
@@ -130,7 +155,7 @@
           {%- if ps %} · <span class="src-note" title="Herkunft">{{ SOURCE_LABELS.get(ps.source, ps.source) }}{{ ' ✓' if ps.confirmed and ps.source != 'manual' }}</span>{% endif %}
           {%- if ps and ps.source == 'firefly' and i.document %}{% set pay = payment_of(i.document) %}{% if pay %}{{ txlinks(pay.group_id, pay.date) }}{% endif %}{% endif %}</small>{% endif %}
       </td>
-      <td class="hide-sm">{{ i.invoice_number or '–' }}</td>
+      <td class="hide-sm">{{ i.invoice_number or '–' }}{% set day = invoice_day(i) %}{% if day and day != i.due_date %}<br><small class="muted" title="Rechnungsdatum">vom {{ day|d }}</small>{% endif %}</td>
       <td>
         {% if i.status == 'open' %}
         <form method="post" action="/invoices/{{ i.id }}/paid" class="inline"><button class="small" title="Rechnung als bezahlt markieren (Datum heute) – wird für Paperless vorgemerkt">Bezahlt</button></form>
@@ -142,7 +167,16 @@
   {% endfor %}
   </tbody>
 </table></div>
+<script>
+function invCount() {
+  const n = document.querySelectorAll('.inv-pick:checked').length;
+  document.getElementById('inv-n').textContent = n;
+  document.querySelectorAll('#inv-bulk .inv-act').forEach(b => { b.disabled = n === 0; });
+}
+function invPick(on) { document.querySelectorAll('.inv-pick').forEach(b => { b.checked = on; }); invCount(); }
+invCount();
+</script>
 {% else %}
-<p class="empty">Keine Rechnungen in dieser Ansicht.</p>
+<p class="empty">Keine Rechnungen in dieser Ansicht{% if absender or von or bis %} – Filter anpassen oder zurücksetzen{% endif %}.</p>
 {% endif %}
 {% endblock %}

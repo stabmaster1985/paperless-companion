@@ -183,9 +183,46 @@ def test_invoice_list_filter_without_document(client):
     page = client.get("/invoices").text
     assert "ohne Dokument (2)" in page and "Stadtwerke" in page and "Fliesenleger" in page
     page = client.get("/invoices?status=open&doc=none").text
-    assert "Fliesenleger" in page and "Stadtwerke</a>" not in page and "Privatdarlehen" not in page
+    assert "Fliesenleger</a>" in page and "Stadtwerke</a>" not in page and "Privatdarlehen</a>" not in page
     assert "status=paid&amp;doc=none" in page  # Reiter behalten den Filter
     page = client.get("/invoices?status=all&doc=none").text
-    assert "Fliesenleger" in page and "Privatdarlehen" in page and "Stadtwerke</a>" not in page
+    assert "Fliesenleger</a>" in page and "Privatdarlehen</a>" in page and "Stadtwerke</a>" not in page
     page = client.get("/invoices?status=all&doc=with").text
     assert "Stadtwerke" in page and "Fliesenleger</a>" not in page
+
+
+
+def test_invoice_list_filter_by_sender_and_date_and_bulk_paid(client):
+    """Filter nach Absender und Datum; alle alten offenen Rechnungen eines Absenders gesammelt als bezahlt markieren."""
+    with session_scope() as s:
+        doc_invoice(s, 830, "Abschlag Jan", correspondent="Stadtwerke Musterstadt", issuer="Stadtwerke", amount=78.0,
+                    invoice_date=date(2024, 1, 5), due_date=date(2024, 1, 20))
+        doc_invoice(s, 831, "Abschlag Feb", correspondent="Stadtwerke Musterstadt", issuer="Stadtwerke", amount=78.0,
+                    invoice_date=date(2024, 2, 5), due_date=date(2024, 2, 20))
+        doc_invoice(s, 832, "Abschlag neu", issuer="Stadtwerke", amount=80.0, invoice_date=TODAY, due_date=TODAY + timedelta(days=10))
+        doc_invoice(s, 833, "Druckerei alt", issuer="Druckerei", amount=55.0, invoice_date=date(2024, 1, 9))
+        s.add(Invoice(document_id=None, issuer="Stadtwerke Bar", amount=10.0, invoice_date=date(2024, 3, 1), status="open"))
+    page = client.get("/invoices?status=open&absender=stadtwerke&bis=2024-12-31").text
+    assert page.count('class="inv-pick"') == 3 and "Druckerei alt" not in page and "Abschlag neu" not in page
+    assert 'list="inv-issuers"' in page and 'href="/invoices?status=paid&amp;absender=stadtwerke&amp;bis=2024-12-31"' in page
+    assert client.get("/invoices?status=open&von=2024-02-01&bis=2024-02-28").text.count('class="inv-pick"') == 1
+    with session_scope() as s:
+        ids = [i.id for i in s.query(Invoice).filter(Invoice.issuer.like("Stadtwerke%"), Invoice.invoice_date < date(2025, 1, 1))]
+    back = "/invoices?status=open&absender=stadtwerke&bis=2024-12-31"
+    r = client.post("/invoices-bulk", data={"op": "paid", "when": "due", "id": ids, "back": back})
+    assert "3 Rechnungen als bezahlt markiert" in r.text and "vorgemerkt" in r.text
+    with session_scope() as s:
+        jan = s.get(Document, 830)
+        assert jan.invoice.status == "paid" and jan.invoice.paid_on == date(2024, 1, 20) and jan.writeback_pending
+        bar = s.query(Invoice).filter_by(issuer="Stadtwerke Bar").one()
+        assert bar.status == "paid" and bar.paid_on == date(2024, 3, 1)  # ohne Fälligkeit: Rechnungsdatum
+        assert s.get(Document, 832).invoice.status == "open" and s.get(Document, 833).invoice.status == "open"
+    r = client.post("/invoices-bulk", data={"op": "paid", "when": "today", "id": ids, "back": back})
+    assert "0 Rechnungen" in r.text  # schon bezahlt
+    r = client.post("/invoices-bulk", data={"op": "open", "id": ids[:1], "back": back})
+    assert "1 Rechnung wieder offen" in r.text
+    r = client.post("/invoices-bulk", data={"op": "paid", "when": "date", "paid_date": "", "id": ids[:1], "back": back})
+    assert "Bitte ein Datum wählen" in r.text
+    client.post("/invoices-bulk", data={"op": "paid", "when": "date", "paid_date": "2024-06-30", "id": ids[:1], "back": back})
+    with session_scope() as s:
+        assert s.get(Invoice, ids[0]).paid_on == date(2024, 6, 30)
