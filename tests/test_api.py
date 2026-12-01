@@ -226,3 +226,70 @@ def test_invoice_list_filter_by_sender_and_date_and_bulk_paid(client):
     client.post("/invoices-bulk", data={"op": "paid", "when": "date", "paid_date": "2024-06-30", "id": ids[:1], "back": back})
     with session_scope() as s:
         assert s.get(Invoice, ids[0]).paid_on == date(2024, 6, 30)
+
+
+CONTRACT_FIELDS = {"key", "art", "name", "anbieter", "vertragsnr", "empfaenger", "status", "betrag", "intervall_monate",
+                   "monatlich", "naechste_zahlung", "kuendigen_bis", "laufzeit_ende", "endet", "jederzeit_kuendbar",
+                   "ohne_dokument", "link"}
+
+
+def test_api_contracts(client, settings):
+    from dateutil.relativedelta import relativedelta
+
+    from app import recurring
+
+    assert client.get("/api/vertraege").status_code == 403
+    assert client.get("/api/vertraege", headers={"Authorization": "Bearer falsch"}).status_code == 403
+    start = TODAY - relativedelta(months=5)
+    txs = [Transaction(journal_id=f"kv{i}", group_id=f"gkv{i}", date=start + relativedelta(months=i), amount=48.2,
+                       counterparty="Musterversicherung AG", iban=None, description="Beitrag", text="") for i in range(6)]
+    with session_scope() as s:
+        kfz_doc = Document(id=840, title="Kfz-Police", kind="contract", tags=[], review_state="confirmed")
+        kfz_doc.contract = Contract(name="Kfz-Versicherung", provider="Musterversicherung AG", contract_number="KV-0815",
+                                    start_date=TODAY - relativedelta(months=6), initial_term_months=12, renewal_mode="renews",
+                                    renewal_months=12, notice_value=1, notice_unit="months", notice_to="term_end",
+                                    status="active")
+        kfz_doc.contract.set_payment(48.2, 1)
+        s.add(kfz_doc)
+        s.add(Contract(name="Streaming", provider="Flimmer", payee="Flimmer Media", monthly_cost=12.99,
+                       renewal_mode="indefinite", notice_value=1, notice_unit="months", notice_to="any", status="active"))
+        s.add(Contract(name="Zeitung", provider="Verlag", payment_amount=120.0, payment_interval=12, monthly_cost=10.0,
+                       status="cancelled", cancelled_on=TODAY - timedelta(days=20), cancel_effective=TODAY + timedelta(days=40)))
+        s.add(Contract(name="Altes Fitnessstudio", provider="Gym", status="cancelled", cancel_effective=TODAY - timedelta(days=5)))
+        s.add(Contract(name="Beendeter Vertrag", provider="X", status="ended"))
+        est = Contract(name="ESt-Vorauszahlung", provider="Finanzamt", category="notice", status="active")
+        s.add(est)
+        s.flush()
+        bescheid = Document(id=841, title="Steuerbescheid", kind="notice", tags=[], review_state="confirmed")
+        bescheid.notice = Notice(contract_id=est.id, authority="Finanzamt Musterstadt", prepayment_amount=850.0,
+                                 prepayment_interval=3, prepayment_from=TODAY + timedelta(days=10), notice_date=TODAY)
+        s.add(bescheid)
+        recurring.run(s, txs)
+        recurring.link_contract(s, recurring.stored(s)[0].key, kfz_doc.contract.id)
+        kfz_id = kfz_doc.contract.id
+    data = client.get("/api/vertraege?token=geheim").json()
+    assert data["version"] == 1 and data["stand"][:10] == TODAY.isoformat()
+    items = data["vertraege"]
+    assert all(set(i) == CONTRACT_FIELDS for i in items)
+    by = {i["name"]: i for i in items}
+    assert list(by) == ["ESt-Vorauszahlung", "Kfz-Versicherung", "Streaming", "Zeitung"]  # sortiert, ohne Beendete
+    kfz = by["Kfz-Versicherung"]
+    assert kfz == {**kfz, "key": f"contract:{kfz_id}", "art": "vertrag", "anbieter": "Musterversicherung AG",
+                   "vertragsnr": "KV-0815", "empfaenger": "Musterversicherung AG", "status": "active", "betrag": 48.2,
+                   "intervall_monate": 1, "monatlich": 48.2, "endet": None, "jederzeit_kuendbar": False,
+                   "ohne_dokument": False, "link": "/documents/840"}
+    assert kfz["naechste_zahlung"] == (start + relativedelta(months=6)).isoformat()  # aus der zugeordneten Serie
+    term_end = TODAY - relativedelta(months=6) + relativedelta(months=12) - timedelta(days=1)  # Tag vor dem Jahrestag
+    assert kfz["kuendigen_bis"] < kfz["laufzeit_ende"] == term_end.isoformat()
+    abo = by["Streaming"]
+    assert abo["art"] == "abo" and abo["empfaenger"] == "Flimmer Media" and abo["betrag"] == 12.99
+    assert abo["intervall_monate"] == 1 and abo["ohne_dokument"] and abo["link"].startswith("/contracts/")
+    assert abo["jederzeit_kuendbar"] is True
+    zeitung = by["Zeitung"]
+    assert zeitung["status"] == "cancelled" and zeitung["endet"] == (TODAY + timedelta(days=40)).isoformat()
+    assert zeitung["kuendigen_bis"] is None and zeitung["betrag"] == 120.0 and zeitung["intervall_monate"] == 12
+    assert zeitung["monatlich"] == 10.0
+    est_item = by["ESt-Vorauszahlung"]
+    assert est_item["art"] == "bescheid" and est_item["betrag"] == 850.0 and est_item["intervall_monate"] == 3
+    assert est_item["monatlich"] == 283.33 and est_item["naechste_zahlung"] == (TODAY + timedelta(days=10)).isoformat()
+    assert est_item["kuendigen_bis"] is None and est_item["empfaenger"] == "Finanzamt"

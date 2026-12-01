@@ -347,6 +347,27 @@ nicht. Antwort (sortiert nach `faellig`):
 `rechnungsnr`, `empfaenger` sind `null`, wenn unbekannt; `link` ist ein Pfad im Companion; `key` bleibt über Aufrufe
 gleich (z.B. für „ausgeblendet“ im Dashboard).
 
+**Verträge:** `GET /api/vertraege` (gleiches Token) liefert laufende Verträge, Abos und Zahlungspflichten aus Bescheiden –
+gekündigte, solange sie laut Kündigungsbestätigung noch laufen; beendete nicht. Verträge und Kündigungsfristen werden
+so nur im Companion gepflegt, das Dashboard liest sie und ordnet seine erkannten regelmäßigen Zahlungen über
+`empfaenger` (Name in Firefly) zu. Sortiert nach `name`:
+
+```json
+{"version": 1, "stand": "2026-12-01T21:47:47+01:00", "vertraege": [
+  {"key": "contract:5", "art": "vertrag", "name": "Kfz-Versicherung", "anbieter": "Musterversicherung AG",
+   "vertragsnr": "KV-0815", "empfaenger": "Musterversicherung AG", "status": "active", "betrag": 48.2,
+   "intervall_monate": 1, "monatlich": 48.2, "naechste_zahlung": "2026-12-02", "kuendigen_bis": "2027-04-30",
+   "laufzeit_ende": "2027-05-31", "endet": null, "jederzeit_kuendbar": false, "ohne_dokument": false,
+   "link": "/documents/12"}]}
+```
+
+`art`: `vertrag` (mit Dokument) | `abo` (ohne Dokument) | `bescheid` (Zahlungspflicht, keine Kündigung; Betrag und
+nächster Termin aus dem neuesten Bescheid); `empfaenger`: Firefly-Empfänger des Vertrags, sonst der Empfänger der
+zugeordneten Abbuchungen, sonst der Anbieter; `betrag` je Intervall (`intervall_monate` 1/3/6/12), `monatlich`
+umgerechnet; `naechste_zahlung` aus den zugeordneten Abbuchungen bzw. dem Bescheid; `kuendigen_bis`, `laufzeit_ende`,
+`jederzeit_kuendbar` aus der Fristberechnung; `endet`: Ende laut Kündigungsbestätigung bzw. bei Verträgen, die
+automatisch enden; `status`: `active` | `cancelled`. Unbekanntes ist `null`.
+
 ### Erinnerungen
 
 `NTFY_URL` (z.B. `https://ntfy.sh/<geheimes-topic>` oder ein eigener Server) und/oder die
@@ -741,7 +762,7 @@ Aufbau:
 | `app/deadlines.py` | Fristenberechnung für Verträge |
 | `app/pipeline.py` | Abgleich, Klassifizierung, Übernahme, Rückschreiben |
 | `app/payments.py` | Zahlungsabgleich mit Firefly III |
-| `app/api.py` | Schnittstelle `/api/faellig` (anstehende Zahlungen als JSON) |
+| `app/api.py` | Schnittstellen `/api/faellig` (anstehende Zahlungen) und `/api/vertraege` (Verträge) als JSON |
 | `app/cases.py` | Vorgänge und Zeitstrahl |
 | `app/tax.py` | Steuer-Export |
 | `app/retention.py` | Aufbewahrungsregeln |

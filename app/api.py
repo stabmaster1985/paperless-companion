@@ -92,3 +92,70 @@ def due_items(session: Session, today: date, days: int = 60) -> list[dict]:
 def due_payload(session: Session, today: date, days: int, timezone: str) -> dict:
     stand = datetime.now(ZoneInfo(timezone)).replace(microsecond=0).isoformat()
     return {"version": VERSION, "stand": stand, "posten": due_items(session, today, days)}
+
+
+# --------------------------------------------------------------------------- Verträge, Abos, Zahlungspflichten
+
+
+def contract_items(session: Session, today: date) -> list[dict]:
+    """Laufende Verträge, Abos und Zahlungspflichten aus Bescheiden – gekündigte, solange sie laut Kündigungs-
+    bestätigung noch laufen (wie bei den monatlichen Fixkosten). Beendete nicht. Sortiert nach Name."""
+    from app import deadlines, recurring
+
+    series: dict[int, list] = {}
+    for s in recurring.stored(session):
+        if s.contract_id:
+            series.setdefault(s.contract_id, []).append(s)
+    items = []
+    for c in session.scalars(select(Contract).where(Contract.status.in_(("active", "cancelled")))):
+        if c.status == "cancelled" and not (c.cancel_effective and c.cancel_effective >= today):
+            continue
+        if c.is_notice and c.status != "active":
+            continue
+        current = max(series.get(c.id, []), key=lambda x: x.last_date, default=None)  # die aktuelle Serie zählt
+        amount, interval, next_payment = c.payment, c.interval, current.next_date if current else None
+        kuendigen_bis = laufzeit_ende = endet = None
+        anytime = False
+        if c.is_notice:
+            latest = next((n for n in notices.notices_of(session, c.id) if n.prepayment_amount), None)
+            if latest is not None:
+                amount, interval = latest.prepayment_amount, latest.prepayment_interval or 3
+                upcoming = notices.next_dates(latest, today, count=1)
+                next_payment = upcoming[0] if upcoming else next_payment
+        else:
+            d = deadlines.compute(deadlines.terms_from_contract(c), today)
+            laufzeit_ende, anytime = d.term_end, bool(d.anytime)
+            if c.status == "cancelled":
+                endet = c.cancel_effective
+                laufzeit_ende = c.cancel_effective or laufzeit_ende
+            else:
+                kuendigen_bis = d.cancel_by
+                if c.renewal_mode == "none":
+                    endet = c.end_date or d.term_end
+        monthly = round(amount / interval, 2) if amount is not None and interval else c.monthly_cost
+        items.append({
+            "key": f"contract:{c.id}",
+            "art": "bescheid" if c.is_notice else ("vertrag" if c.document_id else "abo"),
+            "name": c.label,
+            "anbieter": c.provider or None,
+            "vertragsnr": c.contract_number or None,
+            "empfaenger": c.payee or (current.payee if current else None) or c.provider or None,
+            "status": c.status,
+            "betrag": _money(amount),
+            "intervall_monate": interval if interval in (1, 3, 6, 12) else 1,
+            "monatlich": _money(monthly),
+            "naechste_zahlung": next_payment.isoformat() if next_payment else None,
+            "kuendigen_bis": kuendigen_bis.isoformat() if kuendigen_bis else None,
+            "laufzeit_ende": laufzeit_ende.isoformat() if laufzeit_ende else None,
+            "endet": endet.isoformat() if endet else None,
+            "jederzeit_kuendbar": anytime,
+            "ohne_dokument": c.document_id is None,
+            "link": c.url,
+        })
+    items.sort(key=lambda i: (i["name"].lower(), i["key"]))
+    return items
+
+
+def contracts_payload(session: Session, today: date, timezone: str) -> dict:
+    stand = datetime.now(ZoneInfo(timezone)).replace(microsecond=0).isoformat()
+    return {"version": VERSION, "stand": stand, "vertraege": contract_items(session, today)}

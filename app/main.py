@@ -39,7 +39,7 @@ log = logging.getLogger(__name__)
 MAX_FORM_FIELDS = 50_000
 BASE = Path(__file__).parent
 PAGE_CACHE: ContextVar[dict | None] = ContextVar("page_cache", default=None)
-PUBLIC_PATHS = ("/login", "/static", "/favicon.ico", "/api/webhook", "/api/faellig", "/calendar.ics", "/health")
+PUBLIC_PATHS = ("/login", "/static", "/favicon.ico", "/api/webhook", "/api/faellig", "/api/vertraege", "/calendar.ics", "/health")
 
 
 def create_app(settings: Settings | None = None, start_worker: bool = True) -> FastAPI:
@@ -3345,13 +3345,10 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         body = ics.render(events.collect(session, today()), settings.paperless_link_base)
         return Response(body, media_type="text/calendar; charset=utf-8")
 
-    @app.get("/api/faellig")
-    def api_due(request: Request, tage: int = 60, token: str = "", session: Session = Depends(get_session)):
-        """Anstehende Zahlungen als JSON (nur lesend) – z.B. für das Firefly Dashboard. Token per
-        „Authorization: Bearer …“ oder ?token=…"""
+    def api_denied(request: Request, token: str):
+        """Schnittstellen für das Firefly Dashboard: API_TOKEN per „Authorization: Bearer …“ oder ?token=…
+        Gibt eine 403-Antwort zurück oder None, wenn alles stimmt."""
         from fastapi.responses import JSONResponse
-
-        from app import api
 
         if not settings.api_token:
             return JSONResponse({"fehler": "Schnittstelle nicht eingerichtet (API_TOKEN fehlt)"}, status_code=403)
@@ -3359,7 +3356,30 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         given = header[7:].strip() if header.lower().startswith("bearer ") else token
         if not given or not hmac.compare_digest(settings.api_token, given):
             return JSONResponse({"fehler": "Ungültiges Token"}, status_code=403)
+        return None
+
+    @app.get("/api/faellig")
+    def api_due(request: Request, tage: int = 60, token: str = "", session: Session = Depends(get_session)):
+        """Anstehende Zahlungen als JSON (nur lesend) – z.B. für das Firefly Dashboard."""
+        from fastapi.responses import JSONResponse
+
+        from app import api
+
+        if denied := api_denied(request, token):
+            return denied
         return JSONResponse(api.due_payload(session, today(), tage, settings.timezone),
+                            headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/vertraege")
+    def api_contracts(request: Request, token: str = "", session: Session = Depends(get_session)):
+        """Laufende Verträge, Abos und Zahlungspflichten als JSON (nur lesend) – z.B. für das Firefly Dashboard."""
+        from fastapi.responses import JSONResponse
+
+        from app import api
+
+        if denied := api_denied(request, token):
+            return denied
+        return JSONResponse(api.contracts_payload(session, today(), settings.timezone),
                             headers={"Cache-Control": "no-store"})
 
     from starlette.exceptions import HTTPException as StarletteHTTPException

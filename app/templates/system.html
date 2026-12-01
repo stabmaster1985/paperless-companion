@@ -225,10 +225,11 @@ setInterval(async () => {
   </div>
 
   <div class="card">
-    <h2>Schnittstelle für das Firefly Dashboard {{ help("Anstehende Zahlungen (offene Rechnungen, Nachzahlungen, Vorauszahlungen) als JSON – nur lesend. Das Firefly Dashboard zeigt sie unter „Demnächst fällig“ und in der Kontostand-Vorschau.") }}</h2>
+    <h2>Schnittstelle für das Firefly Dashboard {{ help("Anstehende Zahlungen (offene Rechnungen, Nachzahlungen, Vorauszahlungen) und laufende Verträge/Abos als JSON – nur lesend. Das Firefly Dashboard zeigt sie unter „Demnächst fällig“, in der Kontostand-Vorschau und bei den regelmäßigen Zahlungen.") }}</h2>
     {% if settings.api_token %}
       <p>Im Dashboard eintragen: Adresse <code>{{ request.base_url }}</code> und das <code>API_TOKEN</code>. Abruf:</p>
       <code class="block">{{ request.base_url }}api/faellig?tage=60</code>
+      <code class="block">{{ request.base_url }}api/vertraege</code>
       <p class="muted"><small>Token als Header <code>Authorization: Bearer …</code> (oder <code>?token=…</code>).</small></p>
     {% else %}
       <p class="muted"><code>API_TOKEN</code> setzen (in der .env oder unter Einstellungen), um die Schnittstelle zu aktivieren.</p>
