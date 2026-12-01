@@ -39,7 +39,7 @@ log = logging.getLogger(__name__)
 MAX_FORM_FIELDS = 50_000
 BASE = Path(__file__).parent
 PAGE_CACHE: ContextVar[dict | None] = ContextVar("page_cache", default=None)
-PUBLIC_PATHS = ("/login", "/static", "/favicon.ico", "/api/webhook", "/calendar.ics", "/health")
+PUBLIC_PATHS = ("/login", "/static", "/favicon.ico", "/api/webhook", "/api/faellig", "/calendar.ics", "/health")
 
 
 def create_app(settings: Settings | None = None, start_worker: bool = True) -> FastAPI:
@@ -120,7 +120,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         """Zu welcher Rechnung gehört dieses Dokument als Gutschrift-Beleg?"""
         with session_scope() as s:
             inv = s.scalar(select(Invoice).where(Invoice.refund_doc_id == doc.id))
-            return {"id": inv.document_id, "title": inv.document.title, "amount": inv.refund_amount} if inv else None
+            return {"id": inv.document_id, "title": inv.title, "amount": inv.refund_amount} if inv and inv.document_id else None
 
     def activity_of(doc_id: int) -> list:
         tz = ZoneInfo(settings.timezone)
@@ -1396,12 +1396,121 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         return render(
             request, "invoices.html", invoices=rows, status=status, parts=parts, with_parts=with_parts, reminders=reminders,
             refund_hits=refund_hits,
-            invoice_choices=sorted(session.scalars(select(Invoice)),  # offene zuerst, dann nach Aussteller
-                                   key=lambda i: (i.status != "open", (i.issuer or i.document.title or "").lower(),
-                                                  i.due_date or date.max)),
+            invoice_choices=sorted(session.scalars(select(Invoice).where(Invoice.document_id.is_not(None))),  # für Mahnungen
+                                   key=lambda i: (i.status != "open", i.title.lower(), i.due_date or date.max)),
             matches=payments.suggestions(session), msg=msg, SOURCE_LABELS=pipeline.SOURCE_LABELS,
             firefly_enabled=settings.firefly_enabled,
         )
+
+    # ------------------------------------------------------------------ Rechnungen ohne Dokument
+
+    def invoice_from_form(session: Session, inv: Invoice, form) -> str | None:
+        """Felder einer Rechnung ohne Dokument aus dem Formular übernehmen. Gibt eine Fehlermeldung zurück."""
+        issuer = str(form.get("issuer") or "").strip()
+        if not issuer:
+            return "Bitte einen Empfänger eintragen"
+        try:
+            amount = pipeline.coerce("float", form.get("amount") or None)
+            due = pipeline.coerce("date", form.get("due_date") or None)
+            invoice_date = pipeline.coerce("date", form.get("invoice_date") or None)
+        except ValueError:
+            return "Betrag oder Datum ungültig"
+        if amount is not None and amount <= 0:
+            return "Der Betrag muss größer als 0 sein"
+        inv.issuer, inv.amount, inv.due_date, inv.invoice_date = issuer, amount, due, invoice_date or inv.invoice_date
+        method = str(form.get("payment_method") or "transfer")
+        inv.payment_method = method if method in ("transfer", "debit", "other") else "transfer"
+        inv.iban = str(form.get("iban") or "").replace(" ", "").upper() or None
+        inv.invoice_number = str(form.get("invoice_number") or "").strip() or None
+        inv.notes = str(form.get("notes") or "").strip() or None
+        if inv.status == "open" and inv.paid_amount is not None:
+            payments.recompute(session, inv)
+        return None
+
+    @app.get("/invoices/new", response_class=HTMLResponse)
+    def invoice_new_form(request: Request, msg: str = ""):
+        return render(request, "invoice.html", inv=None, msg=msg)
+
+    @app.post("/invoices/new")
+    async def invoice_new(request: Request, session: Session = Depends(get_session)):
+        """Rechnung ohne Dokument anlegen – nur im Companion, nichts geht nach Paperless."""
+        form = await request.form()
+        inv = Invoice(document_id=None, status="open", invoice_date=today())
+        if problem := invoice_from_form(session, inv, form):
+            return RedirectResponse(f"/invoices/new?msg={quote(problem)}", status_code=303)
+        session.add(inv)
+        session.flush()
+        msg = "Rechnung ohne Dokument angelegt – sie erscheint in der Liste, in der Übersicht und im Zahlungsabgleich"
+        return RedirectResponse(f"/invoices/{inv.id}?msg={quote(msg)}", status_code=303)
+
+    @app.get("/invoices/{invoice_id}", response_class=HTMLResponse)
+    def invoice_detail(request: Request, invoice_id: int, msg: str = "", q: str | None = None, amount: str = "",
+                       session: Session = Depends(get_session)):
+        """Rechnung ohne Dokument: bearbeiten, Zahlungen (auch Teilzahlungen) und Vorschläge, Buchung in Firefly suchen."""
+        inv = session.get(Invoice, invoice_id)
+        if inv is None:
+            raise HTTPException(404)
+        if inv.document_id:
+            return RedirectResponse(f"/documents/{inv.document_id}", status_code=303)
+        paid = payments.partial_payments(session, inv)
+        suggested = list(session.scalars(select(PaymentMatch).where(PaymentMatch.invoice_id == inv.id,
+                                                                    PaymentMatch.state == "suggested")))
+        hits, error = [], ""
+        if q is not None and settings.firefly_enabled:
+            try:
+                value = pipeline.coerce("float", amount or None)
+            except ValueError:
+                value = None
+            client = make_firefly(settings)
+            try:
+                history = firefly_cache.withdrawals(client, today() - timedelta(days=settings.recurring_lookback_days), today())
+                taken = payments.used_elsewhere(session, exclude_doc=payments.owner_key(inv))
+                hits = [t for t in recurring.search_bookings(history, q, value) if t.journal_id not in taken][:50]
+            except FireflyError as exc:
+                error = f"Firefly nicht erreichbar: {exc}"
+            finally:
+                client.close()
+        defaults = {"q": inv.issuer or "", "amount": f"{inv.open_amount:.2f}".replace(".", ",") if inv.open_amount else ""}
+        return render(request, "invoice.html", inv=inv, msg=msg, paid=paid, suggested=suggested, hits=hits, error=error,
+                      q=q, amount=amount, defaults=defaults, searched=q is not None, firefly_enabled=settings.firefly_enabled,
+                      tx_json=lambda t: json.dumps({"id": t.journal_id, "g": t.group_id, "d": t.date.isoformat(), "a": t.amount,
+                                                    "c": t.counterparty, "t": t.description}))
+
+    @app.post("/invoices/{invoice_id}")
+    async def invoice_save(request: Request, invoice_id: int, session: Session = Depends(get_session)):
+        inv = session.get(Invoice, invoice_id)
+        if inv is None or inv.document_id:
+            raise HTTPException(404)
+        form = await request.form()
+        if form.get("action") == "delete":
+            label = inv.title
+            session.delete(inv)
+            receipts.sync_payments(session)  # zugeordnete Buchungen sind auf der Belegseite wieder offen
+            return RedirectResponse(f"/invoices?msg={quote(f'Rechnung „{label}“ gelöscht')}", status_code=303)
+        if problem := invoice_from_form(session, inv, form):
+            return RedirectResponse(f"/invoices/{inv.id}?msg={quote(problem)}", status_code=303)
+        return RedirectResponse(f"/invoices/{inv.id}?msg={quote('Gespeichert')}", status_code=303)
+
+    @app.post("/invoices/{invoice_id}/payment")
+    async def invoice_payment(request: Request, invoice_id: int, session: Session = Depends(get_session)):
+        """Gesuchte Firefly-Buchung als Zahlung bzw. Teilzahlung zuordnen oder eine Zahlung wieder lösen."""
+        inv = session.get(Invoice, invoice_id)
+        if inv is None:
+            raise HTTPException(404)
+        form = await request.form()
+        if remove := str(form.get("remove") or ""):
+            msg = "Zahlung gelöst" if payments.remove_from_invoice(session, inv, remove) else "Zahlung nicht gefunden"
+        else:
+            try:
+                d = json.loads(str(form.get("tx") or ""))
+                tx = Transaction(journal_id=str(d["id"]), group_id=str(d.get("g") or ""), date=date.fromisoformat(d["d"]),
+                                 amount=float(d["a"]), counterparty=str(d.get("c") or ""), iban=None,
+                                 description=str(d.get("t") or ""), text=str(d.get("t") or ""))
+            except (ValueError, KeyError, TypeError):
+                return RedirectResponse(f"{inv.url}?msg={quote('Buchung nicht lesbar')}", status_code=303)
+            msg = "Buchung " + payments.assign_to_invoice(session, inv, tx, partial=form.get("partial") == "1")
+        receipts.sync_payments(session)
+        return RedirectResponse(f"{inv.url}?msg={quote(msg)}", status_code=303)
 
     @app.get("/recurring", response_class=HTMLResponse)
     def recurring_page(request: Request, msg: str = "", session: Session = Depends(get_session)):
@@ -1868,26 +1977,33 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             if decision == "accept" else "Vorschlag abgelehnt – wird nicht wieder vorgeschlagen"
         return RedirectResponse(f"{target}{'&' if '?' in target else '?'}msg={quote(msg)}", status_code=303)
 
+    def safe_back(back: str, default: str) -> str:
+        return back if back.startswith("/") and not back.startswith("//") else default
+
     @app.post("/invoices/{invoice_id}/paid")
-    def invoice_paid(invoice_id: int, session: Session = Depends(get_session)):
+    def invoice_paid(invoice_id: int, back: str = Form(""), session: Session = Depends(get_session)):
         inv = session.get(Invoice, invoice_id)
         if inv is None:
             raise HTTPException(404)
-        mqtt.mark_paid(session, inv.document_id, today())  # dieselbe Aktion wie „bezahlt“ aus Home Assistant
+        mqtt.set_paid(inv, today())  # dieselbe Aktion wie „bezahlt“ aus Home Assistant
         request_worker(app)
-        return RedirectResponse("/invoices", status_code=303)
+        return RedirectResponse(safe_back(back, "/invoices"), status_code=303)
 
     @app.post("/invoices/{invoice_id}/open")
-    def invoice_open(invoice_id: int, session: Session = Depends(get_session)):
+    def invoice_open(invoice_id: int, back: str = Form(""), session: Session = Depends(get_session)):
         inv = session.get(Invoice, invoice_id)
         if inv is None:
             raise HTTPException(404)
         inv.status, inv.paid_on = "open", None
-        inv.document.writeback_pending = True
-        pipeline.set_source(inv.document, "status", "manual", confirmed=True)
-        pipeline.clear_source(inv.document, "paid_on")
+        if inv.document is not None:
+            inv.document.writeback_pending = True
+            pipeline.set_source(inv.document, "status", "manual", confirmed=True)
+            pipeline.clear_source(inv.document, "paid_on")
+        else:
+            payments.recompute(session, inv)  # Rest nach Teilzahlungen
+            inv.status, inv.paid_on = "open", None
         request_worker(app)
-        return RedirectResponse("/invoices?status=paid", status_code=303)
+        return RedirectResponse(safe_back(back, "/invoices?status=paid"), status_code=303)
 
     @app.get("/warranties", response_class=HTMLResponse)
     def warranties(request: Request, session: Session = Depends(get_session)):
@@ -3154,6 +3270,23 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         check_token(settings.ics_token, token)
         body = ics.render(events.collect(session, today()), settings.paperless_link_base)
         return Response(body, media_type="text/calendar; charset=utf-8")
+
+    @app.get("/api/faellig")
+    def api_due(request: Request, tage: int = 60, token: str = "", session: Session = Depends(get_session)):
+        """Anstehende Zahlungen als JSON (nur lesend) – z.B. für das Firefly Dashboard. Token per
+        „Authorization: Bearer …“ oder ?token=…"""
+        from fastapi.responses import JSONResponse
+
+        from app import api
+
+        if not settings.api_token:
+            return JSONResponse({"fehler": "Schnittstelle nicht eingerichtet (API_TOKEN fehlt)"}, status_code=403)
+        header = request.headers.get("authorization", "")
+        given = header[7:].strip() if header.lower().startswith("bearer ") else token
+        if not given or not hmac.compare_digest(settings.api_token, given):
+            return JSONResponse({"fehler": "Ungültiges Token"}, status_code=403)
+        return JSONResponse(api.due_payload(session, today(), tage, settings.timezone),
+                            headers={"Cache-Control": "no-store"})
 
     from starlette.exceptions import HTTPException as StarletteHTTPException
 

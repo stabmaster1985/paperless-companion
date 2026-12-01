@@ -72,6 +72,14 @@ IBAN, Domain oder Kundennummer erkennen. Mit Auswirkung auf dein Archiv, bevor d
 
 ![Rechnungen](docs/screenshots/rechnungen.png)
 
+**Rechnung ohne Dokument** – für Zahlungen ohne Beleg in Paperless (Handwerker bar abgesprochen, private Rückzahlung,
+Rechnung kommt erst noch): unter Rechnungen „+ Rechnung ohne Dokument“ mit Empfänger, Betrag, Fälligkeit, Zahlungsart,
+optional IBAN, Rechnungsnummer und Notiz. Sie verhält sich wie jede andere Rechnung – Liste, Übersicht, Erinnerungen,
+Kalender, Zahlungsabgleich mit Firefly (auch Teilzahlungen; Buchung auf der Detailseite selbst suchen), von Hand
+„bezahlt“ – steht aber nur im Companion, nichts geht nach Paperless.
+
+![Rechnung ohne Dokument](docs/screenshots/rechnung-ohne-dokument.png)
+
 **Erstattungen** – Leistungsabrechnungen mit erwartetem Geld, gefundenem Geldeingang aus Firefly und dem Eigenanteil.
 Welche Rechnungen dazugehören, kommt aus den Paperless-Verknüpfungen („gehört zu“) – nichts wird doppelt gepflegt.
 
@@ -303,6 +311,37 @@ Die fertige URL steht im Companion unter **System**.
 `ICS_TOKEN` setzen und unter **System** die angezeigte URL
 (`…/calendar.ics?token=…`) in der Kalender-App abonnieren (iOS, Android/DAVx⁵,
 Thunderbird, Outlook). Jede Frist erscheint dort als ganztägiger Termin.
+
+### Schnittstelle für das Firefly Dashboard
+
+Das [Firefly Dashboard](https://github.com/stabmaster1985/firefly-dashboard) zeigt anstehende Zahlungen aus dem
+Companion unter „Demnächst fällig“, in der Kontostand-Vorschau und in den Hinweisen. Rechnungen und einmalige Zahlungen
+werden so nur an einer Stelle gepflegt – im Companion; das Dashboard liest sie nur.
+
+`API_TOKEN` setzen (in der `.env` oder unter Einstellungen → Zugänge, ein langer Zufallswert, z.B. `openssl rand -hex 32`)
+und im Dashboard die Adresse des Companions und dieses Token eintragen. Ohne `API_TOKEN` ist die Schnittstelle aus (403).
+
+```bash
+curl -H "Authorization: Bearer $API_TOKEN" "http://companion:8010/api/faellig?tage=60"
+# oder: http://companion:8010/api/faellig?tage=60&token=…
+```
+
+Nur lesend. Enthalten sind offene Rechnungen mit Fälligkeit bis heute + `tage` (Standard 60, höchstens 366) –
+überfällige immer, auch Lastschriften und Rechnungen ohne Dokument; Betrag ist der Rest nach Teilzahlungen –, außerdem
+Nachzahlungen aus Bescheiden und die jeweils nächste Vorauszahlung. Verträge/Abos, Kündigungsfristen und Garantien
+nicht. Antwort (sortiert nach `faellig`):
+
+```json
+{"version": 1, "stand": "2026-12-01T10:00:00+01:00", "posten": [
+  {"key": "invoice:12", "art": "rechnung", "titel": "Malerbetrieb Muster", "empfaenger": "Malerbetrieb Muster GmbH",
+   "betrag": 480.0, "faellig": "2026-12-15", "ueberfaellig": false, "zahlungsart": "transfer",
+   "iban": "DE00 1234 5678 9000 0000 00", "rechnungsnr": "R-2026-0815", "teilbezahlt": false,
+   "ohne_dokument": false, "link": "/documents/123"}]}
+```
+
+`art`: `rechnung` | `nachzahlung` | `vorauszahlung`; `zahlungsart`: `transfer` | `debit` | `other`; `betrag`, `iban`,
+`rechnungsnr`, `empfaenger` sind `null`, wenn unbekannt; `link` ist ein Pfad im Companion; `key` bleibt über Aufrufe
+gleich (z.B. für „ausgeblendet“ im Dashboard).
 
 ### Erinnerungen
 
@@ -698,6 +737,7 @@ Aufbau:
 | `app/deadlines.py` | Fristenberechnung für Verträge |
 | `app/pipeline.py` | Abgleich, Klassifizierung, Übernahme, Rückschreiben |
 | `app/payments.py` | Zahlungsabgleich mit Firefly III |
+| `app/api.py` | Schnittstelle `/api/faellig` (anstehende Zahlungen als JSON) |
 | `app/cases.py` | Vorgänge und Zeitstrahl |
 | `app/tax.py` | Steuer-Export |
 | `app/retention.py` | Aufbewahrungsregeln |

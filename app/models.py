@@ -196,7 +196,8 @@ class Invoice(Base):
     __tablename__ = "invoices"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), unique=True)
+    # leer = „Rechnung ohne Dokument“ (nur im Companion, z.B. Handwerker bar abgesprochen, Rechnung kommt erst noch)
+    document_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), unique=True, nullable=True)
     issuer: Mapped[str | None] = mapped_column(String)
     invoice_number: Mapped[str | None] = mapped_column(String)
     invoice_date: Mapped[date | None] = mapped_column(Date)
@@ -222,7 +223,22 @@ class Invoice(Base):
     # Mahnungen zu dieser Rechnung: [{"doc", "date", "due", "fee"}]
     reminders: Mapped[list | None] = mapped_column(JSON)
 
-    document: Mapped[Document] = relationship(back_populates="invoice")
+    notes: Mapped[str | None] = mapped_column(Text)  # Notiz (v.a. bei Rechnungen ohne Dokument)
+
+    document: Mapped[Document | None] = relationship(back_populates="invoice")
+
+    @property
+    def virtual(self) -> bool:
+        """Rechnung ohne Dokument in Paperless (nur im Companion)."""
+        return self.document_id is None
+
+    @property
+    def title(self) -> str:
+        return self.issuer or (self.document.title if self.document else None) or "Rechnung"
+
+    @property
+    def url(self) -> str:
+        return f"/documents/{self.document_id}" if self.document_id else f"/invoices/{self.id}"
 
     @property
     def net_amount(self) -> float | None:

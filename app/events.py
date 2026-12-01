@@ -32,12 +32,15 @@ class Event:
     amount: float | None = None
     case_id: int | None = None
     contract_id: int | None = None  # Abo ohne Dokument
+    invoice_id: int | None = None  # Rechnung (auch ohne Dokument)
 
     @property
     def url(self) -> str:
         if self.case_id:
             return f"/cases/{self.case_id}"
-        return f"/documents/{self.document_id}" if self.document_id else f"/contracts/{self.contract_id}"
+        if self.document_id:
+            return f"/documents/{self.document_id}"
+        return f"/invoices/{self.invoice_id}" if self.invoice_id else f"/contracts/{self.contract_id}"
 
     @property
     def label(self) -> str:
@@ -82,10 +85,10 @@ def collect(session: Session, today: date) -> list[Event]:
         overdue = inv.due_date < today
         events.append(Event(
             date=inv.due_date, type="overdue" if overdue else "due",
-            title=inv.issuer or (inv.document.title if inv.document else "Rechnung"),
+            title=inv.title,
             detail=f"{fmt_money(inv.open_amount)}" + (" (Rest nach Teilzahlungen)" if inv.paid_amount else "")
             + (f", Rechnungsnr. {inv.invoice_number}" if inv.invoice_number else ""),
-            document_id=inv.document_id, key=f"invoice:{inv.id}", amount=inv.open_amount,
+            document_id=inv.document_id, key=f"invoice:{inv.id}", amount=inv.open_amount, invoice_id=inv.id,
         ))
 
     from app import notices  # lokal, um Importzyklen zu vermeiden

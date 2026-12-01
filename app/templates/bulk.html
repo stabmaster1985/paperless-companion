@@ -36,7 +36,7 @@
   <ul class="bulk-list">
     {% for it in sections.pay %}{% set m = it.match %}
     <li class="{{ 'sure' if it.sure }}"><label>{{ pick(it) }}</label>
-      <div><a href="/documents/{{ it.doc.id }}">{{ m.invoice.issuer or it.doc.title }}</a> {{ doclink(it.doc.id) }}
+      <div><a href="{{ m.invoice.url }}">{{ m.invoice.title }}</a> {% if it.doc %}{{ doclink(it.doc.id) }}{% else %}<span class="tag" title="Nur im Companion – kein Dokument in Paperless">ohne Dokument</span>{% endif %}
         <small class="muted">{{ m.invoice.amount|eur }}{% if m.invoice.invoice_number %} · Nr. {{ m.invoice.invoice_number }}{% endif %}</small><br>
         <small>← {{ m.tx_date|d }} · {{ m.amount|eur }} an {{ m.counterparty or 'unbekannt' }}{% if m.description %} – „{{ m.description }}“{% endif %}{{ txlinks(m.tx_group_id, m.tx_date) }}</small>
         <small class="sim-reasons">{% for r in m.reasons.split(', ') %}<span class="pill">{{ r }}</span>{% endfor %}</small></div></li>

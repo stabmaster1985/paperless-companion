@@ -38,7 +38,7 @@ def tx_documents(session: Session) -> dict[str, dict]:
     vorbelegt, Dokument noch nicht bestätigt)."""
     out: dict[str, dict] = {}
     for m in session.scalars(select(PaymentMatch).where(PaymentMatch.state.in_(("accepted", "suggested")))):
-        if m.invoice is not None:
+        if m.invoice is not None and m.invoice.document_id is not None:  # Rechnungen ohne Dokument: kein Beleg-Dokument
             entry = {"doc_id": m.invoice.document_id, "state": "confirmed" if m.state == "accepted" else "suggested"}
             if out.get(m.tx_id, {}).get("state") != "confirmed":
                 out[m.tx_id] = entry

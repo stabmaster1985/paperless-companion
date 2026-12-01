@@ -73,21 +73,30 @@ def _add_missing_columns(engine: Engine) -> None:
 
 
 def _allow_contracts_without_document(engine: Engine) -> None:
-    """Ältere Datenbanken: contracts.document_id war Pflicht – Tabelle einmalig neu anlegen (Daten bleiben erhalten),
-    damit es Abos ohne Dokument geben kann. SQLite kann NOT NULL nicht per ALTER entfernen."""
-    columns = {c["name"]: c for c in inspect(engine).get_columns("contracts")}
-    if not columns.get("document_id") or columns["document_id"].get("nullable", True):
+    """Ältere Datenbanken: contracts.document_id (Abos ohne Dokument) und invoices.document_id (Rechnungen ohne
+    Dokument) waren Pflicht – Tabelle einmalig neu anlegen (Daten bleiben erhalten). SQLite kann NOT NULL nicht per
+    ALTER entfernen."""
+    for name in ("contracts", "invoices"):
+        _make_nullable(engine, name, "document_id")
+
+
+def _make_nullable(engine: Engine, name: str, column: str) -> None:
+    columns = {c["name"]: c for c in inspect(engine).get_columns(name)}
+    if not columns.get(column) or columns[column].get("nullable", True):
         return
-    table = Base.metadata.tables["contracts"]
+    table = Base.metadata.tables[name]
     names = ", ".join(f'"{c}"' for c in columns if c in table.columns)
     with engine.begin() as conn:
         conn.execute(text("PRAGMA foreign_keys=OFF"))
-        conn.execute(text('ALTER TABLE contracts RENAME TO contracts_old'))
-        for index in inspect(engine).get_indexes("contracts_old"):
+        # Verweise anderer Tabellen (z.B. payment_matches → invoices) beim Umbenennen NICHT auf die alte Tabelle umbiegen
+        conn.execute(text("PRAGMA legacy_alter_table=ON"))
+        conn.execute(text(f'ALTER TABLE "{name}" RENAME TO "{name}_old"'))
+        for index in inspect(engine).get_indexes(f"{name}_old"):
             conn.execute(text(f'DROP INDEX IF EXISTS "{index["name"]}"'))
         table.create(conn)
-        conn.execute(text(f"INSERT INTO contracts ({names}) SELECT {names} FROM contracts_old"))
-        conn.execute(text("DROP TABLE contracts_old"))
+        conn.execute(text(f'INSERT INTO "{name}" ({names}) SELECT {names} FROM "{name}_old"'))
+        conn.execute(text(f'DROP TABLE "{name}_old"'))
+        conn.execute(text("PRAGMA legacy_alter_table=OFF"))
         conn.execute(text("PRAGMA foreign_keys=ON"))
 
 

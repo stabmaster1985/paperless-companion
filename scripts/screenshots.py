@@ -245,6 +245,18 @@ def start_demo(data: Path, port: int) -> None:
                               reference="123/456/78901", balance_kind=kind, balance_amount=amount, balance_due=due,
                               prepayment_amount=prepay, prepayment_interval=3, prepayment_from=start_day)
             s.add(d)
+        # Rechnung ohne Dokument (z.B. Handwerker bar abgesprochen) mit einer Anzahlung
+        from app.models import PaymentMatch
+
+        bar = Invoice(document_id=None, issuer="Fliesenleger Kachel", amount=650.0, due_date=date.today() + relativedelta(days=9),
+                      payment_method="transfer", invoice_number="2026-114", invoice_date=date.today() - relativedelta(days=12),
+                      iban="DE02120300000000202051", notes="Bad: Fliesen verlegt, Rechnung kommt per Post", status="open",
+                      paid_amount=200.0)
+        s.add(bar)
+        s.flush()
+        s.add(PaymentMatch(invoice_id=bar.id, tx_id="demo-anz", tx_group_id="9001", tx_date=date.today() - relativedelta(days=10),
+                           amount=200.0, counterparty="Fliesenleger Kachel", description="Anzahlung Bad", score=90,
+                           reasons="Teilzahlung, von dir gewählt", state="accepted"))
         # Zeitschrift: monatliche Rechnungen zu den Abbuchungen (für „Rechnungen zuordnen“), die neueste fehlt noch
         for i in range(6):
             day = start + relativedelta(months=i, days=1)
@@ -343,6 +355,13 @@ def shoot(base: str) -> None:
             p.wait_for_timeout(400)
             p.screenshot(path=OUT / f"{name}.png")
             p.close()
+
+        p = page(1280, 900)  # Rechnung ohne Dokument
+        p.goto(base + "/invoices")
+        p.goto(base + p.locator('a:has-text("Fliesenleger Kachel")').first.get_attribute("href"))
+        p.wait_for_timeout(300)
+        p.screenshot(path=OUT / "rechnung-ohne-dokument.png")
+        p.close()
 
         p = page(1280, 560)  # Info-Modus: Erklärung zu einem Knopf
         p.goto(base + "/receipts")

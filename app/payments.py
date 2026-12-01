@@ -80,7 +80,7 @@ def match(session: Session, transactions: list[Transaction], settings: Settings)
         scored = []
         for tx in transactions:
             if tx.journal_id in used_tx or (inv.id, tx.journal_id) in known_pairs \
-                    or owner.get(tx.journal_id, inv.document_id) != inv.document_id:
+                    or owner.get(tx.journal_id, owner_key(inv)) != owner_key(inv):
                 continue
             if (result := score(inv, tx)) is not None:
                 scored.append((result[0], inv, tx, result[1]))
@@ -110,8 +110,9 @@ def match(session: Session, transactions: list[Transaction], settings: Settings)
         ))
         if auto:
             inv.status, inv.paid_on = "paid", tx.date
-            inv.document.writeback_pending = True
-            _mark_firefly(inv.document, points)
+            if inv.document is not None:  # Rechnung ohne Dokument: nichts für Paperless
+                inv.document.writeback_pending = True
+                _mark_firefly(inv.document, points)
             counts["accepted"] += 1
         else:
             counts["suggested"] += 1
@@ -174,6 +175,11 @@ def score_candidate(c: Candidate, tx: Transaction) -> tuple[int, list[str]] | No
     return (points, reasons + ["Betrag aus Buchung"]) if points >= PARTIAL_MIN else None
 
 
+def owner_key(inv: Invoice) -> int:
+    """Wem gehört eine Buchung? Dokument-ID – bei Rechnungen ohne Dokument die negative Rechnungs-ID."""
+    return inv.document_id if inv.document_id is not None else -inv.id
+
+
 def used_elsewhere(session: Session, exclude_doc: int | None = None) -> dict[str, int]:
     """Buchungen, die schon einem Dokument gehören (tx_id -> Dokument): Zahlungsabgleich (übernommen oder
     vorgeschlagen), in der Inbox vorbelegt und auf der Belegseite zugeordnet. Eine Buchung bezahlt nur ein Dokument –
@@ -184,7 +190,7 @@ def used_elsewhere(session: Session, exclude_doc: int | None = None) -> dict[str
     for m in session.scalars(select(PaymentMatch).where(PaymentMatch.state.in_(("accepted", "suggested")))
                              .options(selectinload(PaymentMatch.invoice))):
         if m.invoice is not None:
-            used.setdefault(m.tx_id, m.invoice.document_id)
+            used.setdefault(m.tx_id, owner_key(m.invoice))
     for doc in session.scalars(select(Document).where(Document.review_state == "pending")):
         if (p := (doc.suggestions or {}).get("_payment")) and p.get("tx_id"):
             used.setdefault(p["tx_id"], doc.id)
@@ -366,8 +372,9 @@ def accept(session: Session, match_id: int) -> PaymentMatch | None:
         recompute(session, m.invoice)
     else:
         m.invoice.status, m.invoice.paid_on = "paid", m.tx_date
-    m.invoice.document.writeback_pending = True
-    _mark_firefly(m.invoice.document, m.score, confirmed=True)
+    if m.invoice.document is not None:
+        m.invoice.document.writeback_pending = True
+        _mark_firefly(m.invoice.document, m.score, confirmed=True)
     return m
 
 
@@ -486,6 +493,7 @@ def suggest_refunds(session: Session, deposits: list[Transaction]) -> int:
         Invoice.refund_suggestion.is_not(None))) if inv.refund_suggestion}
     found = 0
     invoices = session.scalars(select(Invoice).where(Invoice.status == "paid", Invoice.amount.is_not(None),
+                                                     Invoice.document_id.is_not(None),  # Rückerstattung hängt am Dokument
                                                      Invoice.refund_amount.is_(None), Invoice.refund_suggestion.is_(None))
                                .options(selectinload(Invoice.document)))
     for inv in invoices:
@@ -809,7 +817,7 @@ def partial_suggestions(session: Session, invoices: list[Invoice], transactions:
         scored = []
         for tx in transactions:
             if tx.journal_id in used_tx or (inv.id, tx.journal_id) in known_pairs \
-                    or owner.get(tx.journal_id, inv.document_id) != inv.document_id:
+                    or owner.get(tx.journal_id, owner_key(inv)) != owner_key(inv):
                 continue
             if tx.date < first - timedelta(days=5) or tx.amount > open_amount + 0.005:
                 continue
@@ -964,3 +972,41 @@ def clear(session: Session, doc: Document) -> bool:
             m.state = "rejected"
             changed = True
     return changed
+
+
+# --------------------------------------------------------------------------- Rechnungen ohne Dokument
+
+
+def assign_to_invoice(session: Session, inv: Invoice, tx: Transaction, partial: bool = False) -> str:
+    """Von dir gewählte Buchung einer Rechnung (z.B. ohne Dokument) als Zahlung bzw. Teilzahlung zuordnen."""
+    m = session.scalar(select(PaymentMatch).where(PaymentMatch.invoice_id == inv.id, PaymentMatch.tx_id == tx.journal_id))
+    if m is None:
+        m = PaymentMatch(invoice_id=inv.id, tx_id=tx.journal_id, tx_group_id=tx.group_id, tx_date=tx.date, amount=tx.amount,
+                         counterparty=(tx.counterparty or "")[:200], description=(tx.description or "")[:300],
+                         score=AUTO_MIN, reasons=("Teilzahlung, " if partial else "") + "von dir gewählt")
+        session.add(m)
+    m.state = "accepted"
+    if partial:
+        recompute(session, inv)
+        if inv.status == "paid":
+            return "als letzte Teilzahlung übernommen – die Rechnung ist jetzt bezahlt"
+        rest = f"{inv.open_amount:.2f} €".replace(".", ",") if inv.open_amount is not None else "unbekannt (kein Betrag)"
+        return f"als Teilzahlung übernommen – noch offen: {rest}"
+    for other in session.scalars(select(PaymentMatch).where(PaymentMatch.invoice_id == inv.id)):
+        if other is not m and other.state in ("accepted", "suggested"):
+            other.state = "rejected"
+    inv.status, inv.paid_on, inv.paid_amount = "paid", tx.date, None
+    if inv.document is not None:
+        inv.document.writeback_pending = True
+        _mark_firefly(inv.document, AUTO_MIN, confirmed=True)
+    return "als bezahlt übernommen"
+
+
+def remove_from_invoice(session: Session, inv: Invoice, tx_id: str) -> bool:
+    """Zugeordnete Zahlung lösen (wird nicht wieder vorgeschlagen)."""
+    m = session.scalar(select(PaymentMatch).where(PaymentMatch.invoice_id == inv.id, PaymentMatch.tx_id == tx_id))
+    if m is None:
+        return False
+    m.state = "rejected"
+    recompute(session, inv)
+    return True

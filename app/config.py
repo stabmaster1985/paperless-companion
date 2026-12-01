@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     secret_key: str = "bitte-aendern"
     webhook_token: str = ""
     ics_token: str = ""
+    api_token: str = ""  # Schnittstelle /api/faellig (z.B. für das Firefly Dashboard); leer = abgeschaltet
     timezone: str = "Europe/Berlin"
 
     # Synchronisation

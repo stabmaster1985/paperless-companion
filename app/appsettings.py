@@ -119,6 +119,7 @@ SECTIONS: list[tuple[str, list[tuple[str, str, str]]]] = [
     ("Zugänge und Updates", [
         ("webhook_token", "Token für den Paperless-Webhook", ""),
         ("ics_token", "Token für den Kalender-Link", ""),
+        ("api_token", "Token für die Schnittstelle /api/faellig", "z.B. für das Firefly Dashboard; leer = abgeschaltet"),
         ("update_check", "Auf Updates prüfen", ""),
         ("update_repo", "GitHub-Repository", ""),
         ("update_github_token", "GitHub-Token (privates Repo)", ""),
@@ -129,7 +130,7 @@ SECTIONS: list[tuple[str, list[tuple[str, str, str]]]] = [
 ]
 FIELDS = {name: (label, hint) for _, items in SECTIONS for name, label, hint in items}
 SECRETS = {"paperless_token", "firefly_token", "ntfy_token", "smtp_password", "update_github_token", "mqtt_password",
-           "update_webhook_secret", "webhook_token", "ics_token"}
+           "update_webhook_secret", "webhook_token", "ics_token", "api_token"}
 CHOICES = {
     "llm_provider": [("ollama", "ja (Ollama)"), ("none", "nein, nur Regeln")],
     "summary_mode": [("off", "aus"), ("manual", "nur per Knopf"), ("new", "automatisch für neue Dokumente")],

@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "macros.html" import txlinks %}
+{% block content %}
+<div class="head">
+  <h1>{{ inv.title if inv else 'Rechnung ohne Dokument' }} <span class="tag" title="Nur im Companion – kein Dokument in Paperless">ohne Dokument</span></h1>
+  <a class="small" href="/invoices">← Rechnungen</a>
+</div>
+{% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
+<p class="muted">Eine Rechnung ohne Dokument in Paperless – z.B. Handwerker bar abgesprochen, private Rückzahlung oder eine
+  Rechnung, die erst noch kommt. Sie verhält sich wie jede andere Rechnung (Liste, Übersicht, Erinnerungen, Kalender,
+  Zahlungsabgleich mit Firefly), steht aber nur im Companion – nichts geht nach Paperless.</p>
+
+{% if inv %}
+{% set overdue = inv.status == 'open' and inv.due_date and inv.due_date < today %}
+<div class="deadline">
+  {% if inv.status == 'paid' %}<strong class="ok">Bezahlt</strong>{% if inv.paid_on %} am {{ inv.paid_on|d }}{% endif %}
+  {% else %}<strong>{{ 'Überfällig' if overdue else 'Offen' }}</strong>{% if inv.due_date %} · fällig {{ inv.due_date|d }}{% endif %}
+    {% if inv.paid_amount %} · {{ inv.paid_amount|eur }} bezahlt, noch <strong>{{ inv.open_amount|eur }}</strong> offen{% elif inv.amount %} · {{ inv.amount|eur }}{% endif %}{% endif %}
+  <span class="actions secondary inline">
+    {% if inv.status == 'open' %}<form method="post" action="/invoices/{{ inv.id }}/paid" class="inline"><input type="hidden" name="back" value="/invoices/{{ inv.id }}">
+      <button class="small" title="Ohne Firefly-Buchung als bezahlt markieren (Datum heute)">Bezahlt</button></form>
+    {% else %}<form method="post" action="/invoices/{{ inv.id }}/open" class="inline"><input type="hidden" name="back" value="/invoices/{{ inv.id }}">
+      <button class="small link" title="Rechnung wieder auf offen setzen">wieder offen</button></form>{% endif %}
+  </span>
+</div>
+{% endif %}
+
+<form method="post" action="{{ '/invoices/' ~ inv.id if inv else '/invoices/new' }}" class="card">
+  <div class="grid">
+    <label class="field"><span>Empfänger</span><input name="issuer" value="{{ inv.issuer if inv else '' }}" required placeholder="z.B. Malerbetrieb Muster"></label>
+    <label class="field"><span>Betrag (€)</span><input name="amount" inputmode="decimal" value="{{ ('%.2f'|format(inv.amount)).replace('.', ',') if inv and inv.amount is not none }}" placeholder="z.B. 480,00"></label>
+    <label class="field"><span>Fällig am</span><input type="date" name="due_date" value="{{ inv.due_date.isoformat() if inv and inv.due_date }}"></label>
+    <label class="field"><span>Zahlungsart</span><select name="payment_method">
+      {% for k, l in [('transfer', 'Überweisung'), ('debit', 'Lastschrift (wird abgebucht)'), ('other', 'sonstige (bar, PayPal …)')] %}
+      <option value="{{ k }}" {{ 'selected' if inv and inv.payment_method == k }}>{{ l }}</option>{% endfor %}</select></label>
+    <label class="field"><span>IBAN <small class="muted">(optional)</small></span><input name="iban" value="{{ inv.iban if inv and inv.iban else '' }}"></label>
+    <label class="field"><span>Rechnungsnummer <small class="muted">(optional)</small></span><input name="invoice_number" value="{{ inv.invoice_number if inv and inv.invoice_number else '' }}"></label>
+    {% if inv %}<label class="field"><span>Erfasst am</span><input type="date" name="invoice_date" value="{{ inv.invoice_date.isoformat() if inv.invoice_date }}"></label>{% endif %}
+  </div>
+  <label class="field wide"><span>Notiz</span><textarea name="notes" rows="2">{{ inv.notes if inv and inv.notes else '' }}</textarea></label>
+  <p class="hint">Empfänger, Betrag, IBAN und Rechnungsnummer nutzt der Zahlungsabgleich, um die Firefly-Buchung zu finden.</p>
+  <div class="actions"><button class="primary" name="action" value="save">{{ 'Speichern' if inv else 'Anlegen' }}</button>
+    {% if inv %}<button class="small link" name="action" value="delete" formnovalidate onclick="return confirm('Rechnung „{{ inv.title }}“ löschen? Zugeordnete Buchungen sind auf der Belegseite danach wieder offen.')" title="Rechnung im Companion löschen – zugeordnete Buchungen werden wieder frei">Löschen</button>{% endif %}</div>
+</form>
+
+{% if inv %}
+<section class="card" id="zahlungen">
+  <h2>Zahlungen</h2>
+  {% if paid %}
+  <table class="list compact"><tbody>
+    {% for m in paid %}<tr><td class="nowrap">{{ m.tx_date|d }}</td><td class="nowrap">{{ m.amount|eur }}</td>
+      <td><small class="muted">{{ m.counterparty }}{% if m.description %} – {{ m.description }}{% endif %}</small></td>
+      <td class="nowrap">{{ txlinks(m.tx_group_id, m.tx_date) }}</td>
+      <td><form method="post" action="/invoices/{{ inv.id }}/payment" class="inline"><input type="hidden" name="remove" value="{{ m.tx_id }}">
+        <button class="small link" title="Zahlung von der Rechnung lösen – die Rechnung ist ggf. wieder offen">lösen</button></form></td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="muted">Noch keine Firefly-Buchung zugeordnet.</p>{% endif %}
+
+  {% for m in suggested %}
+  <div class="notice">Vorschlag aus dem Zahlungsabgleich: {{ m.tx_date|d }} · {{ m.amount|eur }} an {{ m.counterparty or 'unbekannt' }}{{ txlinks(m.tx_group_id, m.tx_date) }}
+    <small class="muted">({{ m.reasons }})</small>
+    <form method="post" action="/payments/{{ m.id }}/accept" class="inline"><input type="hidden" name="back" value="/invoices/{{ inv.id }}">
+      <button class="small primary" title="Vorgeschlagene Buchung übernehmen – als Zahlung bzw. Teilzahlung">Übernehmen</button></form>
+    <form method="post" action="/payments/{{ m.id }}/reject" class="inline"><input type="hidden" name="back" value="/invoices/{{ inv.id }}">
+      <button class="small link" title="Vorschlag verwerfen – wird nicht wieder vorgeschlagen">passt nicht</button></form>
+  </div>
+  {% endfor %}
+
+  {% if firefly_enabled %}
+  <form method="get" action="/invoices/{{ inv.id }}#zahlungen" class="filters cb-search">
+    <label>Text <input type="search" name="q" value="{{ q if searched else defaults.q }}" placeholder="Empfänger, Verwendungszweck"></label>
+    <label>Betrag <input name="amount" value="{{ amount if searched else defaults.amount }}" inputmode="decimal" size="8"></label>
+    <button class="small primary" title="Abbuchungen in Firefly nach Text und Betrag (±5 %) suchen – bereits anderweitig zugeordnete werden ausgelassen">Buchung suchen</button>
+  </form>
+  {% if error %}<div class="notice">{{ error }}</div>{% endif %}
+  {% if searched and not hits and not error %}<p class="muted">Keine passende Buchung gefunden.</p>{% endif %}
+  {% if hits %}
+  <table class="list compact"><tbody>
+    {% for t in hits %}<tr><td class="nowrap">{{ t.date|d }}</td><td class="nowrap">{{ t.amount|eur }}</td>
+      <td>{{ t.counterparty or 'unbekannt' }} <small class="muted">{{ t.description }}</small></td>
+      <td class="nowrap">{{ txlinks(t.group_id, t.date) }}</td>
+      <td class="nowrap"><form method="post" action="/invoices/{{ inv.id }}/payment" class="inline"><input type="hidden" name="tx" value="{{ tx_json(t) }}">
+        <button class="small primary" title="Diese Buchung als Zahlung übernehmen – Rechnung gilt als bezahlt (Datum = Buchungstag)">Als Zahlung</button>
+        <button class="small" name="partial" value="1" title="Zusätzlich zu bisherigen Zahlungen zuordnen (Raten, Anzahlung) – bezahlt, sobald die Summe stimmt">+ Teilzahlung</button></form></td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

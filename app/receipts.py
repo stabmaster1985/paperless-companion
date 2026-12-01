@@ -179,7 +179,7 @@ def _linked_transactions(session: Session) -> dict[str, int]:
     for m in session.scalars(select(PaymentMatch).where(PaymentMatch.state.in_(("accepted", "suggested")))
                              .options(selectinload(PaymentMatch.invoice))):
         if m.invoice is not None:
-            linked[m.tx_id] = m.invoice.document_id
+            linked[m.tx_id] = m.invoice.document_id  # None bei einer Rechnung ohne Dokument
     # vorbelegte Zahlungen gibt es nur bei Dokumenten in der Inbox
     for doc_id, sugg in session.execute(select(Document.id, Document.suggestions).where(Document.review_state == "pending")):
         p = (sugg or {}).get("_payment") if isinstance(sugg, dict) else None
@@ -499,8 +499,8 @@ def sync_payments(session: Session) -> int:
             if contract is not None and link_contract(row, contract):
                 changed += 1
             continue
-        doc_id = linked.get(row.tx_id)
-        if doc_id is not None:
+        if row.tx_id in linked:  # Zahlung einer Rechnung (auch einer Rechnung ohne Dokument)
+            doc_id = linked[row.tx_id]
             if row.state != "linked" or row.document_id != doc_id or row.note != PAYMENT_NOTE:
                 row.state, row.document_id, row.note = "linked", doc_id, PAYMENT_NOTE
                 changed += 1

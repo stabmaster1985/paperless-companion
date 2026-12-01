@@ -3,7 +3,8 @@
 {% block content %}
 <div class="head">
   <h1>Rechnungen</h1>
-  {% if firefly_enabled %}<form method="post" action="/payments/run" class="inline"><button class="small" title="Jetzt in Firefly nach Zahlungen zu offenen Rechnungen suchen – Vorschläge erscheinen hier">Mit Firefly III abgleichen</button></form>{% endif %}
+  <div class="actions secondary"><a class="button small" href="/invoices/new" title="Rechnung ohne Dokument in Paperless erfassen – z.B. Handwerker bar abgesprochen, private Rückzahlung oder eine Rechnung, die erst noch kommt. Nur im Companion">+ Rechnung ohne Dokument</a>
+  {% if firefly_enabled %}<form method="post" action="/payments/run" class="inline"><button class="small" title="Jetzt in Firefly nach Zahlungen zu offenen Rechnungen suchen – Vorschläge erscheinen hier">Mit Firefly III abgleichen</button></form>{% endif %}</div>
 </div>
 {% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
 {% if matches %}
@@ -15,7 +16,7 @@
     <tbody>
     {% for m in matches %}
       <tr>
-        <td><a href="/documents/{{ m.invoice.document_id }}">{{ m.invoice.issuer or m.invoice.document.title }}</a><br>
+        <td><a href="{{ m.invoice.url }}">{{ m.invoice.title }}</a>{% if m.invoice.virtual %} <span class="tag" title="Nur im Companion – kein Dokument in Paperless">ohne Dokument</span>{% endif %}<br>
           <small>{{ m.invoice.amount|eur }}{% if m.invoice.invoice_number %} · Nr. {{ m.invoice.invoice_number }}{% endif %} · fällig {{ m.invoice.due_date|d }}</small></td>
         <td>{{ m.tx_date|d }} · {{ m.amount|eur }}<br>
           <small>{{ m.counterparty or 'Buchung' }} – {{ m.description }}{{ txlinks(m.tx_group_id, m.tx_date) }}</small></td>
@@ -102,7 +103,7 @@
   {% for i in invoices %}
     {% set overdue = i.status == 'open' and i.payment_method != 'debit' and i.due_date and i.due_date < today %}
     <tr class="{{ 'overdue' if overdue }}">
-      <td><a href="/documents/{{ i.document_id }}">{{ i.issuer or i.document.title }}</a> {{ doclink(i.document_id) }}
+      <td><a href="{{ i.url }}">{{ i.title }}</a> {% if i.virtual %}<span class="tag" title="Nur im Companion – kein Dokument in Paperless">ohne Dokument</span>{% else %}{{ doclink(i.document_id) }}{% endif %}
         {%- if i.reminders %} <span class="tag tag-overdue" title="{% for r in i.reminders %}Mahnung vom {{ r.date[8:10] }}.{{ r.date[5:7] }}.{{ r.date[:4] }}{% if r.fee %}, Gebühr {{ r.fee|eur }}{% endif %}{{ '; ' if not loop.last }}{% endfor %}">{{ i.reminders|length }}× gemahnt</span>{% endif %}</td>
       <td class="nowrap">{{ i.amount|eur }}{% if i.paid_amount and i.status == 'open' %}<br><small class="muted" title="Teilzahlungen: {{ i.paid_amount|eur }} bezahlt">noch {{ i.open_amount|eur }} offen</small>{% endif %}
         {%- if i.id in with_parts %}{% set ps_ = parts.get(i.id, []) %}
@@ -114,9 +115,10 @@
         {% if i.payment_method == 'debit' %}<span class="tag">Lastschrift</span>
         {% else %}{{ i.due_date|d }}{% if overdue %} <span class="tag tag-overdue">überfällig</span>{% endif %}{% endif %}
         {% if i.status == 'paid' %}<br><small>bezahlt {{ i.paid_on|d }}
-          {%- set ps = (i.document.field_sources or {}).get('paid_on') or (i.document.field_sources or {}).get('status') %}
+          {%- set fs = (i.document.field_sources if i.document else none) or {} %}
+          {%- set ps = fs.get('paid_on') or fs.get('status') %}
           {%- if ps %} · <span class="src-note" title="Herkunft">{{ SOURCE_LABELS.get(ps.source, ps.source) }}{{ ' ✓' if ps.confirmed and ps.source != 'manual' }}</span>{% endif %}
-          {%- if ps and ps.source == 'firefly' %}{% set pay = payment_of(i.document) %}{% if pay %}{{ txlinks(pay.group_id, pay.date) }}{% endif %}{% endif %}</small>{% endif %}
+          {%- if ps and ps.source == 'firefly' and i.document %}{% set pay = payment_of(i.document) %}{% if pay %}{{ txlinks(pay.group_id, pay.date) }}{% endif %}{% endif %}</small>{% endif %}
       </td>
       <td class="hide-sm">{{ i.invoice_number or '–' }}</td>
       <td>

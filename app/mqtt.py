@@ -93,7 +93,7 @@ def build_invoices(session, settings: Settings, today: date) -> dict:
         "faellig": inv.due_date.isoformat() if inv.due_date else None,
         "ueberfaellig": bool(inv.due_date and inv.due_date < today),
         "doc_id": inv.document_id,
-        "url": _url(settings, inv.document_id),
+        "url": _url(settings, inv.document_id) if inv.document_id else None,
     } for inv in items[:LIST_LIMIT]]}
 
 
@@ -184,10 +184,18 @@ def mark_paid(session, doc_id: int, today: date) -> bool:
     inv = session.scalar(select(Invoice).where(Invoice.document_id == doc_id))
     if inv is None:
         return False
-    inv.status, inv.paid_on = "paid", today
-    inv.document.writeback_pending = True
-    pipeline.set_source(inv.document, ["status", "paid_on"], "manual", confirmed=True)
+    set_paid(inv, today)
     return True
+
+
+def set_paid(inv: Invoice, today: date) -> None:
+    """Rechnung von Hand als bezahlt markieren. Mit Dokument: für Paperless vormerken (nicht sofort übertragen)."""
+    from app import pipeline
+
+    inv.status, inv.paid_on, inv.paid_amount = "paid", today, None
+    if inv.document is not None:
+        inv.document.writeback_pending = True
+        pipeline.set_source(inv.document, ["status", "paid_on"], "manual", confirmed=True)
 
 
 # --------------------------------------------------------------------------- Client
