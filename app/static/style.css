@@ -972,3 +972,5 @@ button .info-dot:hover, a .info-dot:hover, summary .info-dot:hover { opacity: 1;
 .rc-facet { width: auto; max-width: 12rem; padding: .3rem .4rem; font-size: .85rem; }
 .rc-pick { width: auto; margin: 0 .25rem 0 0; vertical-align: -2px; }
 .rc-bulk { position: sticky; top: 0; z-index: 20; background: var(--bg); padding: .4rem 0; margin-top: .25rem; align-items: center; }
+.inv-toolbar { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; }
+.inv-doc-filter a { font-size: .9rem; }

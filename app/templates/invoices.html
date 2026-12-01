@@ -90,12 +90,22 @@
   {% endfor %}
 </section>
 {% endif %}
+{% set dq = '&doc=' ~ doc if doc else '' %}
+<div class="inv-toolbar">
 <nav class="tabs">
-  <a href="/invoices?status=open" class="{{ 'active' if status == 'open' }}">Offen</a>
-  <a href="/invoices?status=paid" class="{{ 'active' if status == 'paid' }}">Bezahlt</a>
-  {% if with_parts %}<a href="/invoices?status=partial" class="{{ 'active' if status == 'partial' }}" title="Rechnungen mit mehreren Zahlungen (Raten, Anzahlung)">Teilzahlungen ({{ with_parts|length }})</a>{% endif %}
-  <a href="/invoices?status=all" class="{{ 'active' if status not in ('open', 'paid', 'partial') }}">Alle</a>
+  <a href="/invoices?status=open{{ dq }}" class="{{ 'active' if status == 'open' }}">Offen</a>
+  <a href="/invoices?status=paid{{ dq }}" class="{{ 'active' if status == 'paid' }}">Bezahlt</a>
+  {% if with_parts %}<a href="/invoices?status=partial{{ dq }}" class="{{ 'active' if status == 'partial' }}" title="Rechnungen mit mehreren Zahlungen (Raten, Anzahlung)">Teilzahlungen ({{ with_parts|length }})</a>{% endif %}
+  <a href="/invoices?status=all{{ dq }}" class="{{ 'active' if status not in ('open', 'paid', 'partial') }}">Alle</a>
 </nav>
+{% if virtual_count %}
+<nav class="tabs inv-doc-filter" aria-label="Nach Dokument filtern">
+  <a href="/invoices?status={{ status }}" class="{{ 'active' if not doc }}">alle Rechnungen</a>
+  <a href="/invoices?status={{ status }}&doc=none" class="{{ 'active' if doc == 'none' }}" title="Nur Rechnungen ohne Dokument in Paperless (nur im Companion erfasst)">ohne Dokument ({{ virtual_count }})</a>
+  <a href="/invoices?status={{ status }}&doc=with" class="{{ 'active' if doc == 'with' }}" title="Nur Rechnungen mit Dokument in Paperless">mit Dokument</a>
+</nav>
+{% endif %}
+</div>
 {% if invoices %}
 <div class="table-wrap"><table class="list">
   <thead><tr><th>Aussteller</th><th>Betrag</th><th>Fällig</th><th class="hide-sm">Nr.</th><th></th></tr></thead>

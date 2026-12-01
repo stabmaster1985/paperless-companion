@@ -1378,10 +1378,16 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         return RedirectResponse("/contracts", status_code=303)
 
     @app.get("/invoices", response_class=HTMLResponse)
-    def invoices(request: Request, status: str = "open", msg: str = "", session: Session = Depends(get_session)):
+    def invoices(request: Request, status: str = "open", doc: str = "", msg: str = "", session: Session = Depends(get_session)):
         query = select(Invoice).order_by(Invoice.due_date.asc().nulls_last())
         if status in ("open", "paid"):
             query = query.where(Invoice.status == status)
+        doc = doc if doc in ("none", "with") else ""
+        if doc == "none":  # nur Rechnungen ohne Dokument (nur im Companion)
+            query = query.where(Invoice.document_id.is_(None))
+        elif doc == "with":
+            query = query.where(Invoice.document_id.is_not(None))
+        virtual_count = session.scalar(select(func.count()).select_from(Invoice).where(Invoice.document_id.is_(None))) or 0
         # zugeordnete Zahlungen je Rechnung (mehrere = Teilzahlungen)
         parts: dict[int, list] = {}
         for m in session.scalars(select(PaymentMatch).where(PaymentMatch.state == "accepted").order_by(PaymentMatch.tx_date)):
@@ -1394,7 +1400,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         if status == "partial":
             rows = [i for i in rows if i.id in with_parts]
         return render(
-            request, "invoices.html", invoices=rows, status=status, parts=parts, with_parts=with_parts, reminders=reminders,
+            request, "invoices.html", invoices=rows, status=status, doc=doc, virtual_count=virtual_count, parts=parts,
+            with_parts=with_parts, reminders=reminders,
             refund_hits=refund_hits,
             invoice_choices=sorted(session.scalars(select(Invoice).where(Invoice.document_id.is_not(None))),  # für Mahnungen
                                    key=lambda i: (i.status != "open", i.title.lower(), i.due_date or date.max)),

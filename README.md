@@ -76,7 +76,8 @@ IBAN, Domain oder Kundennummer erkennen. Mit Auswirkung auf dein Archiv, bevor d
 Rechnung kommt erst noch): unter Rechnungen „+ Rechnung ohne Dokument“ mit Empfänger, Betrag, Fälligkeit, Zahlungsart,
 optional IBAN, Rechnungsnummer und Notiz. Sie verhält sich wie jede andere Rechnung – Liste, Übersicht, Erinnerungen,
 Kalender, Zahlungsabgleich mit Firefly (auch Teilzahlungen; Buchung auf der Detailseite selbst suchen), von Hand
-„bezahlt“ – steht aber nur im Companion, nichts geht nach Paperless.
+„bezahlt“ – steht aber nur im Companion, nichts geht nach Paperless. In der Liste filtert „ohne Dokument“ bzw.
+„mit Dokument“ zusätzlich zu den Reitern Offen/Bezahlt/Alle.
 
 ![Rechnung ohne Dokument](docs/screenshots/rechnung-ohne-dokument.png)
 

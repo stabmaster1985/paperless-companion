@@ -173,3 +173,19 @@ def test_pages_with_invoices_without_document(client, settings):
         r = client.get(path)
         assert r.status_code == 200, (path, r.status_code, r.text[-500:])
     assert "Handwerker" in client.get("/bulk").text
+
+
+def test_invoice_list_filter_without_document(client):
+    with session_scope() as s:
+        doc_invoice(s, 820, "Stromrechnung", issuer="Stadtwerke", amount=78.0, due_date=TODAY + timedelta(days=5))
+        s.add(Invoice(document_id=None, issuer="Fliesenleger", amount=650.0, due_date=TODAY, status="open"))
+        s.add(Invoice(document_id=None, issuer="Privatdarlehen", amount=100.0, status="paid", paid_on=TODAY))
+    page = client.get("/invoices").text
+    assert "ohne Dokument (2)" in page and "Stadtwerke" in page and "Fliesenleger" in page
+    page = client.get("/invoices?status=open&doc=none").text
+    assert "Fliesenleger" in page and "Stadtwerke</a>" not in page and "Privatdarlehen" not in page
+    assert "status=paid&amp;doc=none" in page  # Reiter behalten den Filter
+    page = client.get("/invoices?status=all&doc=none").text
+    assert "Fliesenleger" in page and "Privatdarlehen" in page and "Stadtwerke</a>" not in page
+    page = client.get("/invoices?status=all&doc=with").text
+    assert "Stadtwerke" in page and "Fliesenleger</a>" not in page
