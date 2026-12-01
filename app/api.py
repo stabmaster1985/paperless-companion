@@ -81,7 +81,7 @@ def due_items(session: Session, today: date, days: int = 60) -> list[dict]:
                 "key": f"notice:{n.id}:prepay:{day.isoformat()}", "art": "vorauszahlung", "titel": c.label,
                 "empfaenger": n.authority or c.payee or c.provider or None, "betrag": _money(n.prepayment_amount),
                 "faellig": day.isoformat(), "ueberfaellig": False, "zahlungsart": "transfer", "iban": None,
-                "rechnungsnr": n.reference or None, "teilbezahlt": False, "ohne_dokument": c.document_id is None,
+                "rechnungsnr": n.reference or None, "teilbezahlt": False, "ohne_dokument": False,  # beruht auf dem Bescheid
                 "link": f"/contracts/{c.id}",
             })
 

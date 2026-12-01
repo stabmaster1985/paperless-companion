@@ -87,6 +87,7 @@ def test_due_payments(client):
     assert by["Finanzamt Musterstadt"]["art"] == "nachzahlung" and by["Finanzamt Musterstadt"]["betrag"] == 1234.56
     vz = by["ESt-Vorauszahlung"]
     assert vz["art"] == "vorauszahlung" and vz["betrag"] == 850.0 and vz["link"].startswith("/contracts/")
+    assert vz["ohne_dokument"] is False and vz["rechnungsnr"] == "123/456/78901"
     assert [p["faellig"] for p in posten] == sorted(p["faellig"] for p in posten)
     # stabile Schlüssel
     assert [p["key"] for p in client.get("/api/faellig?token=geheim").json()["posten"]] == [p["key"] for p in posten]
