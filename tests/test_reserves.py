@@ -63,3 +63,56 @@ def test_horizons_and_monthly_plan(db):
         assert plan["Dezember 2026"]["rare"] == 90.0 and plan["März 2027"]["rare"] == 570.0  # Kfz + Tier im März
         assert plan["Dezember 2026"]["saving"] == 70.0  # 40 + 30 pro Monat
         assert len(rv["plan"]) == 12
+
+
+def test_contract_that_ends_automatically_stops_in_plan(db):
+    """Vertrag über 3 Monate (Januar bis März), verlängert sich nicht: Zahlungen nur Januar–März, nicht jeden Monat.
+    Ebenso mit festem Laufzeitende; ein vierteljährlicher Vertrag spart nach seinem Ende nichts mehr an."""
+    today = date(2026, 12, 7)
+    with db() as s:
+        kurz = Contract(name="Kurzvertrag", provider="Kurz", start_date=date(2027, 1, 1), initial_term_months=3,
+                        renewal_mode="none", status="active")
+        kurz.set_payment(50.0, 1)
+        fest = Contract(name="Festes Ende", provider="Fest", start_date=date(2026, 6, 15), end_date=date(2027, 2, 28),
+                        renewal_mode="none", status="active")
+        fest.set_payment(20.0, 1)
+        quartal = Contract(name="Quartal", provider="Q", start_date=date(2026, 3, 1), end_date=date(2027, 3, 31),
+                           renewal_mode="none", status="active")
+        quartal.set_payment(90.0, 3)
+        vorbei = Contract(name="Längst vorbei", provider="V", start_date=date(2025, 1, 1), initial_term_months=6,
+                          renewal_mode="none", status="active")
+        vorbei.set_payment(10.0, 1)
+        s.add_all([kurz, fest, quartal, vorbei])
+        s.flush()
+        data = reserves.collect(s, today)
+    labels = {r.contract.label for r in data["rows"]}
+    assert "Längst vorbei" not in labels  # automatisch beendet – keine Zahlungen, keine Rücklage
+    plan = {m["label"]: m for m in data["plan"]}
+
+    def paid(month, name):
+        return [x["amount"] for x in plan[month]["due"] if x["label"] == name]
+
+    assert paid("Dezember 2026", "Kurzvertrag") == []
+    assert [paid(m, "Kurzvertrag") for m in ("Januar 2027", "Februar 2027", "März 2027")] == [[50.0], [50.0], [50.0]]
+    assert all(paid(m, "Kurzvertrag") == [] for m in ("April 2027", "Mai 2027", "November 2027"))
+    assert paid("Februar 2027", "Festes Ende") == [20.0] and paid("März 2027", "Festes Ende") == []
+    assert paid("März 2027", "Quartal") == [90.0] and paid("Juni 2027", "Quartal") == []
+    # nach dem Ende des Quartalsvertrags wird nichts mehr angespart
+    assert plan["Dezember 2026"]["saving"] == 30.0 and plan["April 2027"]["saving"] == 0.0
+    six = next(h for h in data["horizons"] if h["months"] == 6)
+    assert six["total"] == 3 * 50.0 + 3 * 20.0 + 90.0  # Kurz: 3×, Fest: Dez–Feb, Quartal: März
+
+
+def test_fixed_costs_skip_contracts_that_ended_automatically(db):
+    from app import events
+
+    today = date(2026, 12, 7)
+    with db() as s:
+        laufend = Contract(name="Laufend", provider="L", renewal_mode="indefinite", status="active", monthly_cost=30.0)
+        bald = Contract(name="Endet bald", provider="B", start_date=date(2026, 11, 1), initial_term_months=3,
+                        renewal_mode="none", status="active", monthly_cost=20.0)
+        vorbei = Contract(name="Vorbei", provider="V", start_date=date(2025, 1, 1), initial_term_months=6,
+                          renewal_mode="none", status="active", monthly_cost=10.0)
+        s.add_all([laufend, bald, vorbei])
+        s.flush()
+        assert events.monthly_fixed_costs(s, today) == 50.0

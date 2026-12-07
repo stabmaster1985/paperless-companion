@@ -100,7 +100,7 @@ def due_payload(session: Session, today: date, days: int, timezone: str) -> dict
 def contract_items(session: Session, today: date) -> list[dict]:
     """Laufende Verträge, Abos und Zahlungspflichten aus Bescheiden – gekündigte, solange sie laut Kündigungs-
     bestätigung noch laufen (wie bei den monatlichen Fixkosten). Beendete nicht. Sortiert nach Name."""
-    from app import deadlines, recurring
+    from app import deadlines, recurring, reserves
 
     series: dict[int, list] = {}
     for s in recurring.stored(session):
@@ -112,6 +112,8 @@ def contract_items(session: Session, today: date) -> list[dict]:
             continue
         if c.is_notice and c.status != "active":
             continue
+        if (end := reserves.contract_end(c, today)) is not None and end < today:
+            continue  # endet automatisch und ist schon vorbei
         current = max(series.get(c.id, []), key=lambda x: x.last_date, default=None)  # die aktuelle Serie zählt
         amount, interval, next_payment = c.payment, c.interval, current.next_date if current else None
         kuendigen_bis = laufzeit_ende = endet = None

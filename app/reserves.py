@@ -27,6 +27,7 @@ class Reserve:
     next: date | None
     saved: float | None  # sollte bis heute angespart sein
     source: str  # Firefly | Vertragsbeginn | –
+    end: date | None = None  # Vertragsende (gekündigt bzw. endet automatisch) – danach keine Zahlung, keine Rücklage
 
     @property
     def rhythm(self) -> str:
@@ -38,6 +39,18 @@ def _dates_from_start(start: date, interval: int, today: date) -> tuple[date, da
     while nxt <= today:
         nxt = nxt + relativedelta(months=interval)
     return nxt - relativedelta(months=interval), nxt
+
+
+def contract_end(c: Contract, today: date) -> date | None:
+    """Wann endet der Vertrag? Gekündigt: laut Kündigungsbestätigung. Verlängert sich nicht („endet automatisch“):
+    festes Laufzeitende bzw. Beginn + Mindestlaufzeit. Sonst offen (None)."""
+    from app import deadlines
+
+    if c.status == "cancelled":
+        return c.cancel_effective
+    if c.renewal_mode == "none" and not c.is_notice:
+        return c.end_date or deadlines.compute(deadlines.terms_from_contract(c), today).term_end
+    return None
 
 
 def collect(session: Session, today: date) -> dict:
@@ -53,6 +66,9 @@ def collect(session: Session, today: date) -> dict:
             continue
         if c.payment is None:
             continue
+        end = contract_end(c, today)
+        if end is not None and end < today:
+            continue  # schon zu Ende (endet automatisch) – keine Zahlung, keine Rücklage mehr
         last = nxt = None
         source = "–"
         if (s := series_by_contract.get(c.id)) is not None:
@@ -64,7 +80,9 @@ def collect(session: Session, today: date) -> dict:
         if last and nxt and nxt > last:
             share = min(1.0, max(0.0, (today - last).days / (nxt - last).days))
             saved = round(c.payment * share, 2)
-        items.append(Reserve(c, c.payment, c.interval, round(c.payment / c.interval, 2), last, nxt, saved, source))
+        if nxt is not None and end is not None and nxt > end:
+            nxt = None  # die letzte Zahlung ist schon gelaufen
+        items.append(Reserve(c, c.payment, c.interval, round(c.payment / c.interval, 2), last, nxt, saved, source, end))
     items.sort(key=lambda r: (r.next or date.max, r.contract.label.lower()))
     rare = [r for r in items if r.interval > 1]
     plan = schedule(items, today)
@@ -88,12 +106,17 @@ def _payments(r: Reserve, until: date) -> list[date]:
     """Kommende Zahltermine eines Vertrags bis `until` (ab der nächsten Zahlung im Intervall weitergerechnet)."""
     if r.next is None:
         return []
-    dates, d = [], r.next
-    end = r.contract.cancel_effective if r.contract.status == "cancelled" else None
+    dates, d, end = [], r.next, r.end
     while d <= until and (end is None or d <= end):
         dates.append(d)
         d = d + relativedelta(months=r.interval)
     return dates
+
+
+def _last_payment(r: Reserve) -> date:
+    """Letzter Zahltermin vor dem Vertragsende (nur bei Verträgen mit Ende aufrufen)."""
+    dates = _payments(r, r.end)
+    return dates[-1] if dates else date.min
 
 
 def horizons(items: list[Reserve], today: date) -> list[dict]:
@@ -115,13 +138,14 @@ def schedule(items: list[Reserve], today: date, months: int = 12) -> list[dict]:
     """Monat für Monat: fällige Zahlungen, monatliche Rücklage und der Rücklagenstand am Monatsende (Start: was heute
     angespart sein sollte). Nur nicht monatliche Zahlungen laufen über die Rücklage; monatliche sind zur Übersicht dabei."""
     rare = [r for r in items if r.interval > 1]
-    saving = round(sum(r.monthly for r in rare), 2)
     balance = round(sum(r.saved or 0 for r in rare), 2)
     first = date(today.year, today.month, 1)
     rows = []
     for i in range(months):
         start = first + relativedelta(months=i)
         end = start + relativedelta(months=1, days=-1)
+        # nur für Verträge ansparen, die ab diesem Monat noch eine Zahlung vor sich haben
+        saving = round(sum(r.monthly for r in rare if r.next and (r.end is None or _last_payment(r) >= start)), 2)
         due = []
         for r in items:
             for d in _payments(r, end):
