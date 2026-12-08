@@ -333,7 +333,12 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
     def dashboard(request: Request, session: Session = Depends(get_session)):
         t = today()
         all_events = events.collect(session, t)
-        upcoming = [e for e in all_events if (e.date - t).days <= 60]
+        days = max(1, min(int(settings.overview_days or 60), 366))
+        upcoming = [e for e in all_events if (e.date - t).days <= days]
+        deadlines_only = list(upcoming)  # „Nächste Frist“: nur echte Fristen, keine laufenden Abbuchungen
+        if settings.overview_contract_payments:
+            upcoming = sorted(upcoming + events.contract_payments(session, t, t + timedelta(days=days)),
+                              key=lambda e: e.date)
         open_invoices = session.scalars(select(Invoice).where(Invoice.status == "open")).all()
         stats = {
             "open_sum": round(sum(i.open_amount or 0 for i in open_invoices if i.payment_method != "debit"), 2),
@@ -358,7 +363,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             "meta_open": meta_open, "meta_accepted": meta_accepted,
             "receipts": receipts.overview(session) if settings.firefly_enabled else None,
             "rules_proposed": rule_counts.get("proposed", 0), "rules_approved": rule_counts.get("approved", 0),
-            "next": upcoming[0] if upcoming else None,
+            "next": deadlines_only[0] if deadlines_only else None,
         }
         last_backup = backups.latest(settings)
         backup_warning = None
@@ -366,7 +371,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             backup_warning = "Es gibt noch keine Sicherung deiner Arbeit im Companion."
         elif (datetime.now() - last_backup.created).days >= 3:
             backup_warning = f"Die letzte Sicherung ist vom {last_backup.created:%d.%m.%Y} – seitdem ist nichts gesichert."
-        return render(request, "dashboard.html", events=upcoming, stats=stats, todo=todo, backup_warning=backup_warning)
+        return render(request, "dashboard.html", events=upcoming, stats=stats, todo=todo, backup_warning=backup_warning,
+                      days=days, with_payments=settings.overview_contract_payments)
 
     INBOX_COOKIE = "inbox_filter"
     INBOX_KEYS = ("kind", "q", "corr", "sort")

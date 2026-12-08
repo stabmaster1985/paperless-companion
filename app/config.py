@@ -138,6 +138,9 @@ class Settings(BaseSettings):
 
     # Erinnerungen
     reminder_days: str = "30,7,1"
+    # Übersicht: Zeitraum der Liste „Nächste … Tage“ und ob regelmäßige Vertragszahlungen dort mit erscheinen
+    overview_days: int = 60
+    overview_contract_payments: bool = False
     reminder_hour: int = 8
     ntfy_url: str = ""
     ntfy_token: str = ""

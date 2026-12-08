@@ -116,3 +116,46 @@ def test_fixed_costs_skip_contracts_that_ended_automatically(db):
         s.add_all([laufend, bald, vorbei])
         s.flush()
         assert events.monthly_fixed_costs(s, today) == 50.0
+
+
+def test_overview_days_and_contract_payments(settings, mock_api):
+    """Übersicht: Zeitraum einstellbar; regelmäßige Vertragszahlungen nur, wenn eingeschaltet – und nur bis zum
+    Vertragsende. Die Kachel „Nächste Frist“ zeigt weiter nur echte Fristen."""
+    from datetime import timedelta
+
+    from fastapi.testclient import TestClient
+
+    from app.db import session_scope
+    from app.main import create_app
+    from app.models import Invoice
+    from tests.test_pipeline import run_all
+
+    with TestClient(create_app(settings, start_worker=False)) as client:
+        run_all(session_scope, settings)
+        today = date.today()
+        with session_scope() as s:
+            abo = Contract(name="Musikdienst", provider="Musik", start_date=today + timedelta(days=3), renewal_mode="indefinite",
+                           notice_value=1, notice_unit="months", notice_to="any", status="active")
+            abo.set_payment(9.99, 1)
+            kurz = Contract(name="Kurzmiete", provider="Garage", start_date=today + timedelta(days=5), initial_term_months=1,
+                            renewal_mode="none", status="active")
+            kurz.set_payment(40.0, 1)
+            doc = Document(id=860, title="Rechnung spät", kind="invoice", tags=[], review_state="confirmed")
+            doc.invoice = Invoice(issuer="Spät GmbH", amount=10.0, due_date=today + timedelta(days=45), status="open")
+            s.add_all([abo, kurz, doc])
+        page = client.get("/").text
+        assert "Nächste 60 Tage" in page and "Spät GmbH" in page and "tag-payment" not in page
+        settings.overview_days = 30
+        page = client.get("/").text
+        assert "Nächste 30 Tage" in page and "Spät GmbH" not in page
+        settings.overview_contract_payments = True
+        page = client.get("/").text
+        assert page.count(">Musikdienst</a>") == 1 and page.count(">Kurzmiete</a>") == 1  # Kurzmiete: nur ein Monat
+        assert "9,99 € monatlich" in page and "tag-payment" in page
+        settings.overview_days = 70
+        page = client.get("/").text
+        pay_rows = [r for r in page.split('<tr class="ev-')[1:] if r.startswith("payment")]
+        assert sum(">Musikdienst</a>" in r for r in pay_rows) >= 2
+        assert sum(">Kurzmiete</a>" in r for r in pay_rows) == 1  # endet nach einem Monat
+        assert any(r.startswith("term_end") and ">Kurzmiete</a>" in r for r in page.split('<tr class="ev-')[1:])
+        assert "Nächste Frist" in page and "Musikdienst (" not in page.split("Nächste Frist")[1][:300]

@@ -92,6 +92,11 @@ SECTIONS: list[tuple[str, list[tuple[str, str, str]]]] = [
         ("retention_tag", "Tag für Löschkandidaten", ""),
         ("retention_delete_enabled", "Löschen aus der App erlauben", ""),
     ]),
+    ("Übersicht", [
+        ("overview_days", "Zeitraum der Liste „Nächste … Tage“", "Tage ab heute, z.B. 30, 60 oder 90 (höchstens 366)"),
+        ("overview_contract_payments", "Regelmäßige Vertragszahlungen anzeigen",
+         "nächste Abbuchungen von Verträgen und Abos mit Betrag – sonst nur Fristen und fällige Rechnungen"),
+    ]),
     ("Erinnerungen", [
         ("reminder_days", "Tage vorher erinnern", "kommagetrennt, z.B. 30,7,1"),
         ("reminder_hour", "Uhrzeit (Stunde)", ""),

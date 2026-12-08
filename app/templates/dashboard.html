@@ -25,7 +25,7 @@
   <a class="tile t-deadline {{ 'has' if todo.next and (todo.next.date - today).days <= 14 }}" href="{{ todo.next.url if todo.next else '/contracts' }}">
     <span class="tile-num">{% if todo.next %}{% set d = (todo.next.date - today).days %}{{ 'heute' if d == 0 else (d ~ ' T.' if d > 0 else 'fällig') }}{% else %}–{% endif %}</span>
     <span class="tile-label">Nächste Frist</span>
-    <small>{% if todo.next %}{{ todo.next.label }}: {{ todo.next.title }} ({{ todo.next.date|d }}){% else %}keine in 60 Tagen{% endif %}</small></a>
+    <small>{% if todo.next %}{{ todo.next.label }}: {{ todo.next.title }} ({{ todo.next.date|d }}){% else %}keine in {{ days }} Tagen{% endif %}</small></a>
 </section>
 
 <h2>Finanzen und Status</h2>
@@ -40,7 +40,9 @@
   <a class="stat" href="/documents?state=queued"><span class="num">{{ stats.queued }}</span><span>in Analyse</span></a>
 </section>
 
-<h2>Nächste 60 Tage</h2>
+<h2>Nächste {{ days }} Tage <small class="muted"><a href="/settings#app-settings" title="Zeitraum und ob regelmäßige Vertragszahlungen mit angezeigt werden – unter Einstellungen → Übersicht">ändern</a></small></h2>
+<p class="muted"><small>{% if with_payments %}Fristen, fällige Rechnungen und die regelmäßigen Zahlungen deiner Verträge und Abos.
+  {% else %}Fristen und fällige Rechnungen – regelmäßige Vertragszahlungen lassen sich unter Einstellungen → Übersicht dazuschalten.{% endif %}</small></p>
 {% if events %}
 <div class="table-wrap"><table class="list">
   <thead><tr><th>Datum</th><th>Art</th><th>Was</th><th class="hide-sm">Details</th></tr></thead>
@@ -57,6 +59,6 @@
   </tbody>
 </table></div>
 {% else %}
-<p class="empty">Keine Fristen in den nächsten 60 Tagen.</p>
+<p class="empty">Keine Fristen in den nächsten {{ days }} Tagen.</p>
 {% endif %}
 {% endblock %}

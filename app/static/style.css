@@ -981,3 +981,5 @@ button .info-dot:hover, a .info-dot:hover, summary .info-dot:hover { opacity: 1;
 .inv-pick { width: auto; margin: 0; }
 .inv-when { display: inline-flex; gap: .3rem; align-items: center; font-size: .85rem; }
 .inv-when select, .inv-when input { width: auto; padding: .2rem .3rem; }
+.ev-payment td { color: var(--muted); }
+.ev-payment td a { color: inherit; }

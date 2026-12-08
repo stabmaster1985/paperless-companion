@@ -38,7 +38,10 @@ Alles läuft lokal. Die Dokumente verlassen dein Netzwerk nicht.
 
 Alle Daten in den Bildern sind frei erfunden. Neu erzeugen mit `python scripts/screenshots.py` (siehe Skript).
 
-**Übersicht** – was zu tun ist: zu prüfende Dokumente, offene Vorschläge, Fristen, offene Beträge.
+**Übersicht** – was zu tun ist: zu prüfende Dokumente, offene Vorschläge, Fristen, offene Beträge. Die Liste
+„Nächste … Tage“ zeigt Kündigungsfristen, Vertragsenden, fällige Rechnungen, Garantien, Wiedervorlagen sowie Nach- und
+Vorauszahlungen aus Bescheiden. Zeitraum (Standard 60 Tage) und ob auch die regelmäßigen Zahlungen von Verträgen und
+Abos erscheinen, stellst du unter Einstellungen → Übersicht ein (`OVERVIEW_DAYS`, `OVERVIEW_CONTRACT_PAYMENTS`).
 
 ![Übersicht](docs/screenshots/dashboard.png)
 

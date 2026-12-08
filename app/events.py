@@ -18,6 +18,7 @@ LABELS = {
     "follow_up": "Wiedervorlage",
     "notice_due": "Nachzahlung fällig",
     "prepayment": "Vorauszahlung fällig",
+    "payment": "Vertragszahlung",
 }
 
 
@@ -150,3 +151,24 @@ def monthly_fixed_costs(session: Session, today: date | None = None) -> float:
         if c.monthly_cost and (end is None or end >= today) and (c.status == "active" or end is not None):
             total += c.monthly_cost
     return round(total, 2)
+
+
+def contract_payments(session: Session, today: date, until: date) -> list[Event]:
+    """Regelmäßige Zahlungen von Verträgen und Abos bis `until` (nur für die Übersicht, wenn eingeschaltet).
+    Termine und Vertragsende wie im Rücklagen-Monatsplan; Zahlungspflichten aus Bescheiden kommen als Vorauszahlung."""
+    from app import reserves
+
+    out = []
+    for r in reserves.collect(session, today)["rows"]:
+        c = r.contract
+        if c.is_notice:
+            continue
+        for day in reserves._payments(r, until):
+            if day < today:
+                continue
+            out.append(Event(
+                date=day, type="payment", title=c.label,
+                detail=f"{fmt_money(r.amount)} {r.rhythm}" + (f" · laut {r.source}" if r.source not in ("–", "Firefly") else ""),
+                document_id=c.document_id, key=f"contract:{c.id}:pay:{day.isoformat()}", amount=r.amount, contract_id=c.id,
+            ))
+    return out
