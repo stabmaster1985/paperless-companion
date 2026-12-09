@@ -132,7 +132,10 @@ def test_overview_days_and_contract_payments(settings, mock_api):
 
     with TestClient(create_app(settings, start_worker=False)) as client:
         run_all(session_scope, settings)
-        today = date.today()
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        today = datetime.now(ZoneInfo("Europe/Berlin")).date()  # wie die App
         with session_scope() as s:
             abo = Contract(name="Musikdienst", provider="Musik", start_date=today + timedelta(days=3), renewal_mode="indefinite",
                            notice_value=1, notice_unit="months", notice_to="any", status="active")

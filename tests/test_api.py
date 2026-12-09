@@ -1,6 +1,7 @@
 """Schnittstelle /api/faellig (für das Firefly Dashboard) und Rechnungen ohne Dokument."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,7 +13,7 @@ from app.main import create_app
 from app.models import Contract, Document, Invoice, Notice, PaymentMatch, ReceiptCheck
 from tests.test_pipeline import run_all
 
-TODAY = date.today()
+TODAY = datetime.now(ZoneInfo("Europe/Berlin")).date()  # wie die App (Zeitzone der Einstellungen), nicht UTC
 FIELDS = {"key", "art", "titel", "empfaenger", "betrag", "faellig", "ueberfaellig", "zahlungsart", "iban", "rechnungsnr",
           "teilbezahlt", "ohne_dokument", "link"}
 
