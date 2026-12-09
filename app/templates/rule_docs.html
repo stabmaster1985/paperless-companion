@@ -53,7 +53,9 @@
       <img class="thumb" src="/documents/{{ e.id }}/preview?kind=thumb" alt="" loading="lazy">
       <span class="rule-doc-body">
         <strong>{{ e.title or ('#' ~ e.id) }}</strong>
-        <span class="doc-meta">{{ e.correspondent or 'ohne Korrespondent' }}{% if e.document_type %} · {{ e.document_type }}{% endif %} · #{{ e.id }}</span>
+        <span class="doc-meta">{{ e.correspondent or 'ohne Korrespondent' }}{% if e.document_type %} · {{ e.document_type }}{% endif %} · #{{ e.id }}
+          · <a href="/documents/{{ e.id }}" onclick="event.stopPropagation()" title="Dokument im Companion öffnen">Companion</a>
+          {%- if link_base %} · <a href="{{ link_base }}/documents/{{ e.id }}/details" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="In Paperless öffnen (neuer Tab)">Paperless ↗</a>{% endif %}</span>
         <span class="tags">{% for t in e.tags %}<span class="tag {{ 'tag-ok' if t in p.tags }}">{{ t }}</span>{% else %}<small class="muted">keine Tags</small>{% endfor %}</span>
         {% if e.add or e.type_to or e.terms %}<small class="rule-doc-diff">
           {% if e.terms %}enthält {{ e.terms|map('term')|join(', ') }}{% endif %}

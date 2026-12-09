@@ -506,6 +506,10 @@ def test_rule_documents_page(client):
     assert f'href="/rules/{pid}/docs?group=matched"' in page and "Alle Dokumente ansehen" in page
     page = client.get(f"/rules/{pid}/docs?group=matched").text
     assert "Schon passend (" in page and "Stadtwerke 1" in page and 'data-src="/documents/301/preview' in page
+    head = page.split('class="rule-doc grp-matched"')[1].split("</summary>")[0]  # ohne Aufklappen sichtbar
+    import re
+    doc_id = re.search(r'src="/documents/(\d+)/preview', head).group(1)
+    assert f'href="/documents/{doc_id}"' in head and f"/documents/{doc_id}/details" in head
     page = client.get(f"/rules/{pid}/docs?group=changed").text
     assert "Brief 900" in page and "Typ leer → Rechnung" in page
     page = client.get(f"/rules/{tid}/docs").text
