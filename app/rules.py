@@ -33,6 +33,9 @@ TRIGGERS = {"content": "Korrespondent aus Text", "correspondent": "Korrespondent
 PREFIX = {"content": "text:", "correspondent": "", "document_type": "typ:", "keyword": "wort:"}
 TEXT_MIN_DOCS = 3
 TEXT_SHARE = 0.6
+# Ein Merkmal darf auch bei anderen Absendern vorkommen, solange es dort selten ist (≤ 25 % der Treffer) – das sind
+# meist genau die falsch zugeordneten Dokumente, die die Regel dann unter „Anderer Absender“ zeigt
+TEXT_FOREIGN_SHARE = 0.25
 TERM_ORDER = {"iban": 0, "vat": 1, "domain": 2, "number": 3}
 WORD = re.compile(r"[a-zäöüß][a-zäöüß\-]{3,}")
 STOPWORDS = {
@@ -181,7 +184,7 @@ def compute_text(docs: list[dict], own: set[str] = frozenset()) -> dict[str, dic
         for term, by_owner in owners.items():
             own = by_owner.get(corr, 0)
             foreign = sum(c for owner, c in by_owner.items() if owner not in (corr, None))
-            if own >= 2 and own / n >= TEXT_SHARE and foreign == 0:
+            if own >= 2 and own / n >= TEXT_SHARE and foreign / (own + foreign) <= TEXT_FOREIGN_SHARE:
                 candidates.append((TERM_ORDER.get(term.split(":")[0], 9), -own, term))
         if not candidates:
             continue
@@ -222,15 +225,42 @@ def refresh(session: Session) -> int:
 # --------------------------------------------------------------------------- Auswirkung und Ausreißer
 
 
+def term_owners(session: Session) -> dict[str, str]:
+    """Merkmal → Absender aus den Regeln „Korrespondent aus Text“ (nicht verworfene)."""
+    owners: dict[str, str] = {}
+    for p in session.scalars(select(RuleProposal).where(RuleProposal.trigger == "content",
+                                                        RuleProposal.state != "dismissed")):
+        for term in p.match_terms or []:
+            owners.setdefault(term, p.condition)
+    return owners
+
+
+def suspect_sender(d: dict, owners: dict[str, str]) -> tuple[str, list[str]] | None:
+    """Gehört das Dokument laut seinen Merkmalen (IBAN, Kundennr. …) eher zu einem anderen Absender? Nur, wenn kein
+    Merkmal des eigenen Absenders vorkommt. Gibt (anderer Absender, Merkmale) zurück."""
+    hits = [(owners[t], t) for t in d["terms"] if t in owners]
+    if not hits or any(owner == d["correspondent"] for owner, _ in hits):
+        return None
+    best, _ = Counter(owner for owner, _ in hits).most_common(1)[0]
+    return best, sorted(t for owner, t in hits if owner == best)
+
+
 def preview(session: Session, proposal: RuleProposal, docs: list[dict] | None = None) -> dict:
-    """Was bewirkt die Regel bei den bisherigen passenden Dokumenten? Ausreißer = vermutlich falsch einsortiert."""
+    """Was bewirkt die Regel bei den bisherigen passenden Dokumenten? Ausreißer = vermutlich falsch einsortiert.
+    Bei Korrespondenten-Regeln zusätzlich „Absender fraglich“: Die Merkmale im Text gehören zu einem anderen Absender."""
     trigger, condition = proposal.trigger or "correspondent", proposal.condition or proposal.correspondent
     docs = docs if docs is not None else archive(session)
     if trigger == "content":
         return _preview_text(proposal, condition, docs)
-    matched, changed, conflicts = [], [], []
+    owners = term_owners(session) if trigger == "correspondent" else {}
+    matched, changed, conflicts, suspect = [], [], [], []
     for d in docs:
         if not matches(trigger, condition, d):
+            continue
+        if owners and (other := suspect_sender(d, owners)):
+            suspect.append({"id": d["id"], "title": d["title"], "add": [], "correspondent": d["correspondent"],
+                            "tags": d["tags"], "document_type": d["document_type"], "type_from": None, "type_to": None,
+                            "set_corr": other[0], "terms": other[1]})
             continue
         rejected = rejected_tags(session, d["correspondent"])
         have = {t.lower() for t in d["tags"]}
@@ -245,8 +275,8 @@ def preview(session: Session, proposal: RuleProposal, docs: list[dict] | None = 
             continue
         clash = any(t.lower() in rejected for t in add) or (type_change and d["document_type"])
         (conflicts if clash else changed).append(entry)
-    return {"unchanged": len(matched), "matched": matched, "changed": changed, "conflicts": conflicts,
-            "total": len(matched) + len(changed) + len(conflicts)}
+    return {"unchanged": len(matched), "matched": matched, "changed": changed, "conflicts": conflicts, "suspect": suspect,
+            "total": len(matched) + len(changed) + len(conflicts) + len(suspect)}
 
 
 def _preview_text(proposal: RuleProposal, corr: str, docs: list[dict]) -> dict:
@@ -281,7 +311,7 @@ def prefill_fixes(session: Session, proposal: RuleProposal, doc_ids: list[int]) 
     Übertragen wird wie alle Metadaten unter „Für Paperless“ – erst nach deiner Auswahl.
     """
     pv = preview(session, proposal)
-    wanted = {e["id"]: e for e in pv["changed"] + pv["conflicts"] if e["id"] in doc_ids}
+    wanted = {e["id"]: e for e in pv["changed"] + pv["conflicts"] + pv.get("suspect", []) if e["id"] in doc_ids}
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     count = 0
     for doc_id, e in wanted.items():

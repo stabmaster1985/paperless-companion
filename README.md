@@ -450,6 +450,10 @@ nicht verändert. Geprüft wird stündlich zusammen mit dem Zahlungsabgleich.
     einem Absender hängt) → Zuordnung am Tag/Typ („Irgendein Wort“). Die App zeigt die heutige Zuordnung des Tags.
   - Du passt jede Regel an, siehst die Auswirkung auf deine bisherigen Dokumente und gibst sie frei; danach
     zeigt die App die Klick-Anleitung und den API-Inhalt. Anlegen tust du die Regel selbst – der Companion schreibt nichts.
+- **Absender fraglich:** Bei Korrespondenten-Regeln prüft die App die Merkmale im Text (IBAN, Kundennr. …). Gehören
+  sie zu einem anderen Absender (laut dessen Regel „Korrespondent aus Text“), steht das Dokument nicht unter „Schon
+  passend“, sondern unter „Absender fraglich“ – mit dem passenden Absender zum Vormerken. Text-Regeln entstehen auch,
+  wenn einzelne Dokumente des Absenders falsch zugeordnet sind (bis 25 % Fremdtreffer).
 - **Ausreißer:** Dokumente, die ein Muster erfüllen, aber anders abgelegt sind (vermutlich falsch einsortiert).
   Auswählen → „zum Korrigieren vormerken“ → erscheinen unter *Für Paperless → Vorgemerkt* (Quelle „Regel“).
 - **Auf bestehende Dokumente anwenden:** Eine Paperless-Regel (Workflow) greift nur bei neuen Dokumenten. Für die

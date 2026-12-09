@@ -167,9 +167,10 @@
             <a href="{{ base }}missed">{{ pv.missed|length }} nicht erkannt</a>
           {% else %}Bisherige {{ pv.total }} passende Dokumente: <a href="{{ base }}matched" title="Ansehen">{{ pv.unchanged }} schon so abgelegt</a>,
             <a href="{{ base }}changed"><strong>{{ pv.changed|length }} abweichend</strong></a>,
-            <a href="{{ base }}conflicts" class="{{ 'bad' if pv.conflicts }}">{{ pv.conflicts|length }} Widersprüche</a>{% endif %}
+            <a href="{{ base }}conflicts" class="{{ 'bad' if pv.conflicts }}">{{ pv.conflicts|length }} Widersprüche</a>
+            {%- if pv.suspect %}, <a href="{{ base }}suspect" class="bad" title="Merkmale im Text (IBAN, Kundennr. …) gehören zu einem anderen Absender – vermutlich falsch zugeordnet">{{ pv.suspect|length }} Absender fraglich</a>{% endif %}{% endif %}
           · <a class="button small" href="{{ base }}" title="Alle Dokumente anzeigen, auf die diese Regel passen würde">Alle Dokumente ansehen</a>
-          {% if pv.changed or pv.conflicts %}· <a class="button small" href="{{ base }}changed" title="Abweichende Dokumente – auch nur die mit einem Tag wie „Inbox“ – ansehen und die Regel gesammelt auf sie anwenden (vormerken)">Auf bestehende anwenden …</a>{% endif %}</p>
+          {% if pv.changed or pv.conflicts or pv.suspect %}· <a class="button small" href="{{ base }}{{ 'suspect' if pv.suspect and not pv.changed else 'changed' }}" title="Abweichende Dokumente – auch nur die mit einem Tag wie „Inbox“ – ansehen und die Regel gesammelt auf sie anwenden (vormerken)">Auf bestehende anwenden …</a>{% endif %}</p>
         {% set groups = [('Anderer Absender – bitte prüfen' if trig == 'content' else 'Widersprüche', pv.conflicts, false),
                          ('Ohne Korrespondent – würde erkannt' if trig == 'content' else 'Abweichend', pv.changed, true)] %}
         {% for label, items, checked in groups if items %}

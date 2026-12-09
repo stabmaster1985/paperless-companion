@@ -828,3 +828,35 @@ def test_apply_rule_to_existing_inbox_documents(client):
         assert not s.get(Document, 304).meta_accepted  # nicht angehakt
     # danach sind sie nicht mehr „abweichend“
     assert client.get(f"/rules/{pid}/docs?group=changed&tag=Inbox").text.count('class="rd-pick"') == 0
+
+
+def test_misassigned_documents_are_found(client):
+    """Dokumente der Stadtwerke, die fälschlich beim Energieversorger stehen und dessen Tags tragen: Sie stehen nicht
+    mehr unter „Schon passend“, sondern unter „Absender fraglich“ – und die Text-Regel der Stadtwerke entsteht trotz
+    der falsch zugeordneten Dokumente (wenige Fremdtreffer sind erlaubt)."""
+    TEXT_EV = "Energie Nord AG · www.energie-nord.de · IBAN DE12 5001 0517 0648 4898 90 · Kundennummer: 9988-77"
+    with session_scope() as s:
+        for i in range(8):
+            add_text_doc(s, 700 + i, "Stadtwerke", TEXT_SW)
+        for i in range(8):
+            add_text_doc(s, 720 + i, "Energie Nord", TEXT_EV)
+        for i in range(2):  # falsch zugeordnet
+            add_text_doc(s, 740 + i, "Energie Nord", TEXT_SW)
+        for d in s.query(Document).filter(Document.id >= 700, Document.id < 750):
+            d.tags, d.document_type = (["Strom"], "Rechnung") if d.correspondent == "Energie Nord" else (["Wasser"], "Rechnung")
+    client.get("/rules")
+    with session_scope() as s:
+        text_rule = s.query(RuleProposal).filter_by(correspondent="text:Stadtwerke").one_or_none()
+        assert text_rule is not None  # trotz 2 Fremdtreffern bei Energie Nord
+        pid = s.query(RuleProposal).filter_by(correspondent="Energie Nord").one().id
+    page = client.get("/rules").text
+    assert "2 Absender fraglich" in page
+    page = client.get(f"/rules/{pid}/docs?group=matched").text
+    assert "Brief 740" not in page and "Brief 720" in page  # nicht mehr „schon passend“
+    page = client.get(f"/rules/{pid}/docs?group=suspect").text
+    assert "Brief 740" in page and "passt zu <strong>Stadtwerke</strong>" in page and "Korrespondent vormerken" in page
+    r = client.post(f"/rules/proposals/{pid}", data={"action": "fix", "fix": ["740", "741"],
+                                                      "back": f"/rules/{pid}/docs?group=suspect"})
+    assert "Für 2 Dokumente vorgemerkt" in r.text
+    with session_scope() as s:
+        assert s.get(Document, 740).meta_accepted["correspondent"]["value"] == "Stadtwerke"

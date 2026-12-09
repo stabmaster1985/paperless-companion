@@ -2890,6 +2890,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         ]
         if trig == "content":
             groups.append(("missed", "Nicht erkannt", pv["missed"]))
+        elif pv.get("suspect"):
+            groups.append(("suspect", "Absender fraglich", pv["suspect"]))
         current = group if group in {g[0] for g in groups} else next((g[0] for g in groups if g[2]), "matched")
         items = dict((k, v) for k, _, v in groups)[current]
         # Filter nach einem Tag, z.B. nur Dokumente, die noch in der „Inbox“ liegen
@@ -2899,7 +2901,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         return render(request, "rule_docs.html", p=proposal, trig=trig, groups=groups, current=current,
                       items=items, rule_label=rule_proposals.label, term_label=identifiers.term_label, msg=msg, tag=tag,
                       tag_choices=sorted(tag_counts.items(), key=lambda x: (-x[1], x[0].lower()))[:30],
-                      can_fix=current in ("changed", "conflicts"),
+                      can_fix=current in ("changed", "conflicts", "suspect"),
                       back_url="/rules/" + str(proposal_id) + "/docs?" + urlencode(
                           [(k, v) for k, v in (("group", current), ("tag", tag)) if v]))
 

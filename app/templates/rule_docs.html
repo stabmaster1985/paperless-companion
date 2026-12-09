@@ -31,6 +31,7 @@
   {% if current == 'matched' %}Diese Dokumente tragen schon, was die Regel setzen würde – hier prüfst du, ob die Regel wirklich zu ihnen passt.
   {% elif current == 'changed' %}Diese Dokumente erfüllen die Bedingung, sind aber anders abgelegt – vermutlich falsch oder unvollständig einsortiert.
   {% elif current == 'conflicts' %}Hier würde die Regel einen gepflegten Wert überschreiben – genau prüfen, ob die Regel oder das Dokument falsch ist.
+  {% elif current == 'suspect' %}Diese Dokumente stehen auf „{{ p.condition }}“, ihre Merkmale im Text (IBAN, Kundennr. …) gehören aber zu einem anderen Absender – vermutlich falsch zugeordnet. Anhaken und den anderen Absender vormerken.
   {% else %}Dokumente dieses Absenders, die die Regel nicht erkennt (keines der Merkmale im Text).{% endif %}
   Antippen öffnet die Vorschau.</small></p>
 
@@ -38,7 +39,7 @@
 <form method="post" action="/rules/proposals/{{ p.id }}" id="rd-fix" class="actions bulk-bar rc-bulk">
   <input type="hidden" name="back" value="{{ back_url }}">
   <span><strong>Angehakte (<span id="rd-n">0</span>):</strong></span>
-  <button class="small primary rd-act" name="action" value="fix" title="{{ 'Korrespondent' if trig == 'content' else 'Fehlende Tags bzw. den Dokumenttyp' }} für die angehakten Dokumente vormerken – nur im Companion. Vorhandene Tags (z.B. „Inbox“) bleiben; übertragen wird erst unter „Für Paperless“">{{ 'Korrespondent vormerken' if trig == 'content' else 'Regel anwenden (vormerken)' }}</button>
+  <button class="small primary rd-act" name="action" value="fix" title="{{ 'Korrespondent' if trig == 'content' or current == 'suspect' else 'Fehlende Tags bzw. den Dokumenttyp' }} für die angehakten Dokumente vormerken – nur im Companion. Vorhandene Tags (z.B. „Inbox“) bleiben; übertragen wird erst unter „Für Paperless“">{{ 'Korrespondent vormerken' if trig == 'content' or current == 'suspect' else 'Regel anwenden (vormerken)' }}</button>
   <button type="button" class="small link" onclick="rdPick(true)">alle anhaken</button>
   <button type="button" class="small link" onclick="rdPick(false)">keine</button>
   <small class="muted">Vorhandene Tags bleiben – es wird nur ergänzt bzw. der Typ gesetzt.</small>
@@ -58,6 +59,7 @@
           {%- if link_base %} · <a href="{{ link_base }}/documents/{{ e.id }}/details" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="In Paperless öffnen (neuer Tab)">Paperless ↗</a>{% endif %}</span>
         <span class="tags">{% for t in e.tags %}<span class="tag {{ 'tag-ok' if t in p.tags }}">{{ t }}</span>{% else %}<small class="muted">keine Tags</small>{% endfor %}</span>
         {% if e.add or e.type_to or e.terms %}<small class="rule-doc-diff">
+          {% if e.set_corr and current == 'suspect' %}passt zu <strong>{{ e.set_corr }}</strong> · {% endif %}
           {% if e.terms %}enthält {{ e.terms|map('term')|join(', ') }}{% endif %}
           {% if e.add %}fehlt: {{ e.add|join(', ') }}{% endif %}{% if e.type_to %}{{ ' · ' if e.add }}Typ {{ e.type_from or 'leer' }} → {{ e.type_to }}{% endif %}</small>{% endif %}
       </span>
