@@ -27,22 +27,34 @@
   <small class="muted">z.B. „Inbox“: nur Dokumente, die du noch bearbeiten willst</small>
 </form>
 {% endif %}
-<p class="muted"><small>
-  {% if current == 'matched' %}Diese Dokumente tragen schon, was die Regel setzen würde – hier prüfst du, ob die Regel wirklich zu ihnen passt.
-  {% elif current == 'changed' %}Diese Dokumente erfüllen die Bedingung, sind aber anders abgelegt – vermutlich falsch oder unvollständig einsortiert.
-  {% elif current == 'conflicts' %}Hier würde die Regel einen gepflegten Wert überschreiben – genau prüfen, ob die Regel oder das Dokument falsch ist.
-  {% elif current == 'suspect' %}Diese Dokumente stehen auf „{{ p.condition }}“, ihre Merkmale im Text (IBAN, Kundennr. …) gehören aber zu einem anderen Absender – vermutlich falsch zugeordnet. Anhaken und den anderen Absender vormerken.
-  {% else %}Dokumente dieses Absenders, die die Regel nicht erkennt (keines der Merkmale im Text).{% endif %}
-  Antippen öffnet die Vorschau.</small></p>
+<div class="rd-explain muted"><small>
+  {% if trig == 'content' %}
+    {% if current == 'matched' %}Diese Dokumente stehen schon auf „{{ p.condition }}“ und enthalten eines seiner Merkmale – alles in Ordnung.
+    {% elif current == 'changed' %}Diese Dokumente haben noch <strong>keinen</strong> Korrespondenten, enthalten aber Merkmale von „{{ p.condition }}“.
+      <strong>Vormerken setzt den Korrespondenten auf „{{ p.condition }}“.</strong>
+    {% elif current == 'conflicts' %}Diese Dokumente stehen auf einem <strong>anderen</strong> Absender, enthalten aber ein Merkmal von „{{ p.condition }}“
+      (rot unten). Zwei Möglichkeiten:<br>
+      ① Sie gehören wirklich zu „{{ p.condition }}“ → anhaken und <strong>Korrespondent auf „{{ p.condition }}“ setzen</strong>.<br>
+      ② Der andere Absender stimmt (z.B. Vorgänger- oder Tochterfirma, das Merkmal ist nur zu allgemein) → nichts tun.
+      Damit die Regel solche Dokumente künftig nicht trifft, an der Regel das zu allgemeine Merkmal abwählen
+      (<a href="/rules#rule-{{ p.id }}">zur Regel</a>).
+    {% else %}Dokumente von „{{ p.condition }}“, die die Regel nicht erkennt (keines der Merkmale im Text) – ggf. ein weiteres Merkmal an der Regel ergänzen.{% endif %}
+  {% elif current == 'matched' %}Diese Dokumente tragen schon, was die Regel setzen würde – hier prüfst du, ob die Regel wirklich zu ihnen passt.
+  {% elif current == 'changed' %}Diese Dokumente erfüllen die Bedingung, sind aber anders abgelegt – <strong>Vormerken ergänzt</strong> die fehlenden Tags bzw. setzt den Typ (unten bei jedem Dokument).
+  {% elif current == 'conflicts' %}Hier würde die Regel einen gepflegten Wert überschreiben (unten „Typ … → …“) – genau prüfen, ob die Regel oder das Dokument falsch ist.
+  {% elif current == 'suspect' %}Diese Dokumente stehen auf „{{ p.condition }}“, ihre Merkmale im Text (IBAN, Kundennr. …) gehören aber zu einem anderen Absender – vermutlich falsch zugeordnet.
+    <strong>Vormerken setzt den Korrespondenten auf den Absender, der unten bei jedem Dokument steht.</strong>
+  {% else %}Dokumente dieses Absenders, die die Regel nicht erkennt.{% endif %}
+  Übertragen wird erst unter „Für Paperless“. Antippen öffnet die Vorschau.</small></div>
 
 {% if items and can_fix %}
 <form method="post" action="/rules/proposals/{{ p.id }}" id="rd-fix" class="actions bulk-bar rc-bulk">
   <input type="hidden" name="back" value="{{ back_url }}">
   <span><strong>Angehakte (<span id="rd-n">0</span>):</strong></span>
-  <button class="small primary rd-act" name="action" value="fix" title="{{ 'Korrespondent' if trig == 'content' or current == 'suspect' else 'Fehlende Tags bzw. den Dokumenttyp' }} für die angehakten Dokumente vormerken – nur im Companion. Vorhandene Tags (z.B. „Inbox“) bleiben; übertragen wird erst unter „Für Paperless“">{{ 'Korrespondent vormerken' if trig == 'content' or current == 'suspect' else 'Regel anwenden (vormerken)' }}</button>
+  <button class="small primary rd-act" name="action" value="fix" title="{{ 'Korrespondent' if trig == 'content' or current == 'suspect' else 'Fehlende Tags bzw. den Dokumenttyp' }} für die angehakten Dokumente vormerken – nur im Companion. Vorhandene Tags (z.B. „Inbox“) bleiben; übertragen wird erst unter „Für Paperless“">{% if trig == 'content' %}Korrespondent → „{{ p.condition }}“ vormerken{% elif current == 'suspect' %}Passenden Absender vormerken{% else %}Regel anwenden (vormerken){% endif %}</button>
   <button type="button" class="small link" onclick="rdPick(true)">alle anhaken</button>
   <button type="button" class="small link" onclick="rdPick(false)">keine</button>
-  <small class="muted">Vorhandene Tags bleiben – es wird nur ergänzt bzw. der Typ gesetzt.</small>
+  <small class="muted">{% if trig == 'content' or current == 'suspect' %}Nur der Korrespondent ändert sich, Tags bleiben.{% else %}Vorhandene Tags bleiben – es wird nur ergänzt bzw. der Typ gesetzt.{% endif %}</small>
 </form>
 {% endif %}
 {% if items %}
@@ -59,7 +71,7 @@
           {%- if link_base %} · <a href="{{ link_base }}/documents/{{ e.id }}/details" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="In Paperless öffnen (neuer Tab)">Paperless ↗</a>{% endif %}</span>
         <span class="tags">{% for t in e.tags %}<span class="tag {{ 'tag-ok' if t in p.tags }}">{{ t }}</span>{% else %}<small class="muted">keine Tags</small>{% endfor %}</span>
         {% if e.add or e.type_to or e.terms %}<small class="rule-doc-diff">
-          {% if e.set_corr and current == 'suspect' %}passt zu <strong>{{ e.set_corr }}</strong> · {% endif %}
+          {% if e.set_corr and current in ('changed', 'conflicts', 'suspect') %}<span class="rd-change">Korrespondent: {{ e.correspondent or 'leer' }} → <strong>{{ e.set_corr }}</strong></span> · {% endif %}
           {% if e.terms %}enthält {{ e.terms|map('term')|join(', ') }}{% endif %}
           {% if e.add %}fehlt: {{ e.add|join(', ') }}{% endif %}{% if e.type_to %}{{ ' · ' if e.add }}Typ {{ e.type_from or 'leer' }} → {{ e.type_to }}{% endif %}</small>{% endif %}
       </span>

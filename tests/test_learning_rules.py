@@ -854,7 +854,12 @@ def test_misassigned_documents_are_found(client):
     page = client.get(f"/rules/{pid}/docs?group=matched").text
     assert "Brief 740" not in page and "Brief 720" in page  # nicht mehr „schon passend“
     page = client.get(f"/rules/{pid}/docs?group=suspect").text
-    assert "Brief 740" in page and "passt zu <strong>Stadtwerke</strong>" in page and "Korrespondent vormerken" in page
+    assert "Brief 740" in page and "Energie Nord → <strong>Stadtwerke</strong>" in page and "Passenden Absender vormerken" in page
+    with session_scope() as s:
+        tid = s.query(RuleProposal).filter_by(correspondent="text:Stadtwerke").one().id
+    page = client.get(f"/rules/{tid}/docs?group=conflicts").text  # wie im Screenshot: Text-Regel, „Anderer Absender“
+    assert "Korrespondent: Energie Nord → <strong>Stadtwerke</strong>" in page
+    assert "Korrespondent → „Stadtwerke“ vormerken" in page and "zu allgemein" in page
     r = client.post(f"/rules/proposals/{pid}", data={"action": "fix", "fix": ["740", "741"],
                                                       "back": f"/rules/{pid}/docs?group=suspect"})
     assert "Für 2 Dokumente vorgemerkt" in r.text
