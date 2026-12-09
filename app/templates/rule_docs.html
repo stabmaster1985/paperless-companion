@@ -10,11 +10,23 @@
   <span class="muted">{% if trig == 'content' %}an {{ (p.match_terms or [])|map('term')|join(', ') }}
   {% else %}→ {{ p.tags|join(', ') }}{{ ', ' if p.tags and p.document_type }}{{ ('Typ ' ~ p.document_type) if p.document_type else '' }}{% endif %}</span></p>
 
+{% if msg %}<div class="notice ok">{{ msg }}</div>{% endif %}
 <nav class="tabs" aria-label="Gruppe">
   {% for key, label, entries in groups %}
-  <a href="/rules/{{ p.id }}/docs?group={{ key }}" class="grp-{{ key }} {{ 'active' if current == key }}">{{ label }} ({{ entries|length }})</a>
+  <a href="/rules/{{ p.id }}/docs?group={{ key }}{{ '&tag=' ~ tag|urlencode if tag }}" class="grp-{{ key }} {{ 'active' if current == key }}">{{ label }} ({{ entries|length }})</a>
   {% endfor %}
 </nav>
+{% if tag_choices %}
+<form method="get" action="/rules/{{ p.id }}/docs" class="filters rd-filter">
+  <input type="hidden" name="group" value="{{ current }}">
+  <label>Nur mit Tag <select name="tag" onchange="this.form.submit()">
+    <option value="">– alle –</option>
+    {% for t, n in tag_choices %}<option value="{{ t }}" {{ 'selected' if t|lower == tag|lower }}>{{ t }} ({{ n }})</option>{% endfor %}
+  </select></label>
+  <noscript><button class="small">Filtern</button></noscript>
+  <small class="muted">z.B. „Inbox“: nur Dokumente, die du noch bearbeiten willst</small>
+</form>
+{% endif %}
 <p class="muted"><small>
   {% if current == 'matched' %}Diese Dokumente tragen schon, was die Regel setzen würde – hier prüfst du, ob die Regel wirklich zu ihnen passt.
   {% elif current == 'changed' %}Diese Dokumente erfüllen die Bedingung, sind aber anders abgelegt – vermutlich falsch oder unvollständig einsortiert.
@@ -22,11 +34,22 @@
   {% else %}Dokumente dieses Absenders, die die Regel nicht erkennt (keines der Merkmale im Text).{% endif %}
   Antippen öffnet die Vorschau.</small></p>
 
+{% if items and can_fix %}
+<form method="post" action="/rules/proposals/{{ p.id }}" id="rd-fix" class="actions bulk-bar rc-bulk">
+  <input type="hidden" name="back" value="{{ back_url }}">
+  <span><strong>Angehakte (<span id="rd-n">0</span>):</strong></span>
+  <button class="small primary rd-act" name="action" value="fix" title="{{ 'Korrespondent' if trig == 'content' else 'Fehlende Tags bzw. den Dokumenttyp' }} für die angehakten Dokumente vormerken – nur im Companion. Vorhandene Tags (z.B. „Inbox“) bleiben; übertragen wird erst unter „Für Paperless“">{{ 'Korrespondent vormerken' if trig == 'content' else 'Regel anwenden (vormerken)' }}</button>
+  <button type="button" class="small link" onclick="rdPick(true)">alle anhaken</button>
+  <button type="button" class="small link" onclick="rdPick(false)">keine</button>
+  <small class="muted">Vorhandene Tags bleiben – es wird nur ergänzt bzw. der Typ gesetzt.</small>
+</form>
+{% endif %}
 {% if items %}
 <div class="rule-doc-list">
   {% for e in items %}
   <details class="rule-doc grp-{{ current }}">
     <summary>
+      {% if can_fix %}<input type="checkbox" form="rd-fix" name="fix" value="{{ e.id }}" class="rd-pick" onclick="event.stopPropagation()" onchange="rdCount()" aria-label="Dokument anhaken">{% endif %}
       <img class="thumb" src="/documents/{{ e.id }}/preview?kind=thumb" alt="" loading="lazy">
       <span class="rule-doc-body">
         <strong>{{ e.title or ('#' ~ e.id) }}</strong>
@@ -48,6 +71,15 @@
   {% endfor %}
 </div>
 <script>
+function rdCount() {
+  const out = document.getElementById('rd-n');
+  if (!out) return;
+  const n = document.querySelectorAll('.rd-pick:checked').length;
+  out.textContent = n;
+  document.querySelectorAll('.rd-act').forEach(b => { b.disabled = n === 0; });
+}
+function rdPick(on) { document.querySelectorAll('.rd-pick').forEach(b => { b.checked = on; }); rdCount(); }
+rdCount();
 // Vorschau erst beim Aufklappen laden (spart Datenvolumen am Handy)
 document.querySelectorAll('details.rule-doc').forEach((d) => d.addEventListener('toggle', () => {
   const v = d.querySelector('.docview');
@@ -55,6 +87,6 @@ document.querySelectorAll('details.rule-doc').forEach((d) => d.addEventListener(
 }));
 </script>
 {% else %}
-<p class="empty">Keine Dokumente in dieser Gruppe.</p>
+<p class="empty">Keine Dokumente in dieser Gruppe{% if tag %} mit dem Tag „{{ tag }}“{% endif %}.</p>
 {% endif %}
 {% endblock %}

@@ -793,3 +793,34 @@ def test_receipts_bulk_ignore_and_hide_counterparties(client):
         assert rows["b3"].state == "ignored" and rows["b3"].decided and rows["b4"].state == "linked"
         assert {"Tankstelle Nord", "Supermarkt"} <= set(receipts.ignored_counterparties(s))
     assert "Nichts angehakt" in client.post("/receipts-bulk", data={"op": "ignore", "state": "open"}).text
+
+
+def test_apply_rule_to_existing_inbox_documents(client):
+    """Regel gesammelt auf bestehende Dokumente anwenden – gefiltert auf den Tag „Inbox“. Vorgemerkt wird nur, was
+    fehlt; der Tag „Inbox“ bleibt erhalten."""
+    from app import metadata
+
+    with session_scope() as s:
+        add_docs(s, "Stadtwerke", 60, ["Haus"], start=300)  # 55 von 60 mit „Haus“ → Regelvorschlag
+        for i in range(4):  # noch zu bearbeiten: in der Inbox, Tag „Haus“ fehlt
+            s.get(Document, 300 + i).tags = ["Inbox"]
+        s.get(Document, 304).tags = []  # abweichend, aber nicht in der Inbox
+    client.get("/rules")
+    with session_scope() as s:
+        pid = s.query(RuleProposal).filter_by(correspondent="Stadtwerke").one().id
+    assert "Auf bestehende anwenden" in client.get("/rules").text
+    page = client.get(f"/rules/{pid}/docs?group=changed").text
+    assert page.count('class="rd-pick"') == 5 and '<option value="Inbox"' in page and "Regel anwenden (vormerken)" in page
+    page = client.get(f"/rules/{pid}/docs?group=changed&tag=Inbox").text
+    assert page.count('class="rd-pick"') == 4 and "Stadtwerke 4<" not in page
+    back = f"/rules/{pid}/docs?group=changed&tag=Inbox"
+    r = client.post(f"/rules/proposals/{pid}", data={"action": "fix", "fix": ["300", "301", "302", "303"], "back": back})
+    assert "Für 4 Dokumente vorgemerkt" in r.text and "Dokumente zur Regel" in r.text
+    with session_scope() as s:
+        doc = s.get(Document, 300)
+        assert doc.meta_pending and "tag:Haus" in doc.meta_accepted
+        tags, _, _ = metadata.effective(doc.tags, doc.correspondent, doc.document_type, doc.meta_accepted)
+        assert tags == ["Inbox", "Haus"]  # Inbox bleibt, Haus kommt dazu
+        assert not s.get(Document, 304).meta_accepted  # nicht angehakt
+    # danach sind sie nicht mehr „abweichend“
+    assert client.get(f"/rules/{pid}/docs?group=changed&tag=Inbox").text.count('class="rd-pick"') == 0

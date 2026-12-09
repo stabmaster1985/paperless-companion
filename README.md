@@ -452,6 +452,10 @@ nicht verändert. Geprüft wird stündlich zusammen mit dem Zahlungsabgleich.
     zeigt die App die Klick-Anleitung und den API-Inhalt. Anlegen tust du die Regel selbst – der Companion schreibt nichts.
 - **Ausreißer:** Dokumente, die ein Muster erfüllen, aber anders abgelegt sind (vermutlich falsch einsortiert).
   Auswählen → „zum Korrigieren vormerken“ → erscheinen unter *Für Paperless → Vorgemerkt* (Quelle „Regel“).
+- **Auf bestehende Dokumente anwenden:** Eine Paperless-Regel (Workflow) greift nur bei neuen Dokumenten. Für die
+  vorhandenen führt „Auf bestehende anwenden …“ zu den abweichenden Dokumenten; „Nur mit Tag“ grenzt z.B. auf die
+  noch offenen mit „Inbox“ ein, „alle anhaken“ → „Regel anwenden (vormerken)“. Vorhandene Tags bleiben, es wird nur
+  ergänzt bzw. der Typ gesetzt; übertragen wird wie immer erst unter *Für Paperless*.
 - **Ähnliche Namen:** fast gleich geschriebene Tags/Korrespondenten/Typen (z.B. „Kfz“/„KFZ“), die vermutlich doppelt angelegt sind.
 
 ### Bedienung

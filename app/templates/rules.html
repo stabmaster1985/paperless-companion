@@ -168,7 +168,8 @@
           {% else %}Bisherige {{ pv.total }} passende Dokumente: <a href="{{ base }}matched" title="Ansehen">{{ pv.unchanged }} schon so abgelegt</a>,
             <a href="{{ base }}changed"><strong>{{ pv.changed|length }} abweichend</strong></a>,
             <a href="{{ base }}conflicts" class="{{ 'bad' if pv.conflicts }}">{{ pv.conflicts|length }} Widersprüche</a>{% endif %}
-          · <a class="button small" href="{{ base }}" title="Alle Dokumente anzeigen, auf die diese Regel passen würde">Alle Dokumente ansehen</a></p>
+          · <a class="button small" href="{{ base }}" title="Alle Dokumente anzeigen, auf die diese Regel passen würde">Alle Dokumente ansehen</a>
+          {% if pv.changed or pv.conflicts %}· <a class="button small" href="{{ base }}changed" title="Abweichende Dokumente – auch nur die mit einem Tag wie „Inbox“ – ansehen und die Regel gesammelt auf sie anwenden (vormerken)">Auf bestehende anwenden …</a>{% endif %}</p>
         {% set groups = [('Anderer Absender – bitte prüfen' if trig == 'content' else 'Widersprüche', pv.conflicts, false),
                          ('Ohne Korrespondent – würde erkannt' if trig == 'content' else 'Abweichend', pv.changed, true)] %}
         {% for label, items, checked in groups if items %}

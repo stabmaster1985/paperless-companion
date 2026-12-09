@@ -2875,7 +2875,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         )
 
     @app.get("/rules/{proposal_id}/docs", response_class=HTMLResponse)
-    def rule_docs(request: Request, proposal_id: int, group: str = "", session: Session = Depends(get_session)):
+    def rule_docs(request: Request, proposal_id: int, group: str = "", tag: str = "", msg: str = "",
+                  session: Session = Depends(get_session)):
         """Alle Dokumente, die eine Regel betrifft – zum Nachprüfen, am Handy wie am PC."""
         proposal = session.get(RuleProposal, proposal_id)
         if proposal is None:
@@ -2890,9 +2891,17 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         if trig == "content":
             groups.append(("missed", "Nicht erkannt", pv["missed"]))
         current = group if group in {g[0] for g in groups} else next((g[0] for g in groups if g[2]), "matched")
+        items = dict((k, v) for k, _, v in groups)[current]
+        # Filter nach einem Tag, z.B. nur Dokumente, die noch in der „Inbox“ liegen
+        tag_counts = Counter(t for e in items for t in e["tags"])
+        if tag:
+            items = [e for e in items if any(t.lower() == tag.lower() for t in e["tags"])]
         return render(request, "rule_docs.html", p=proposal, trig=trig, groups=groups, current=current,
-                      items=dict((k, v) for k, _, v in groups)[current], rule_label=rule_proposals.label,
-                      term_label=identifiers.term_label)
+                      items=items, rule_label=rule_proposals.label, term_label=identifiers.term_label, msg=msg, tag=tag,
+                      tag_choices=sorted(tag_counts.items(), key=lambda x: (-x[1], x[0].lower()))[:30],
+                      can_fix=current in ("changed", "conflicts"),
+                      back_url="/rules/" + str(proposal_id) + "/docs?" + urlencode(
+                          [(k, v) for k, v in (("group", current), ("tag", tag)) if v]))
 
     @app.post("/rules/own-term")
     def rules_own_term(own_term: str = Form(...), undo: str = Form(""), session: Session = Depends(get_session)):
@@ -2945,6 +2954,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         else:
             msg = "Keine Aktion erkannt – bitte erneut versuchen"
         back = str(form.get("back") or "")
+        if back.startswith(f"/rules/{proposal_id}/docs"):  # von der Seite „Dokumente zur Regel“
+            return RedirectResponse(f"{back}{'&' if '?' in back else '?'}msg={quote(msg)}", status_code=303)
         query = back if back.startswith("show=") or back.startswith("trigger=") else ""
         return RedirectResponse(f"/rules?{query}{'&' if query else ''}msg={quote(msg)}#rule-{proposal_id}", status_code=303)
 
