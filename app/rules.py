@@ -264,11 +264,16 @@ def exceptions(session: Session, proposal: RuleProposal) -> set[int]:
 
 def set_exception(session: Session, proposal: RuleProposal, doc_id: int, hide: bool) -> None:
     """Dokument bei dieser Regel als „passt so“ ausblenden bzw. wieder einblenden (ändert nichts am Dokument)."""
+    set_exceptions(session, proposal, [doc_id], hide)
+
+
+def set_exceptions(session: Session, proposal: RuleProposal, doc_ids: list[int], hide: bool) -> None:
+    """Mehrere Dokumente auf einmal ausblenden bzw. wieder einblenden."""
     import json
 
     data = _exceptions_all(session)
     ids = set(data.get(proposal.correspondent, []))
-    ids = ids | {doc_id} if hide else ids - {doc_id}
+    ids = ids | set(doc_ids) if hide else ids - set(doc_ids)
     if ids:
         data[proposal.correspondent] = sorted(ids)
     else:

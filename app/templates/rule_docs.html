@@ -61,14 +61,21 @@
   {% else %}Dokumente dieses Absenders, die die Regel nicht erkennt.{% endif %}
   Übertragen wird erst unter „Für Paperless“. Antippen öffnet die Vorschau.</small></div>
 
-{% if items and can_fix %}
+{% if items and can_pick %}
 <form method="post" action="/rules/proposals/{{ p.id }}" id="rd-fix" class="actions bulk-bar rc-bulk">
   <input type="hidden" name="back" value="{{ back_url }}">
   <span><strong>Angehakte (<span id="rd-n">0</span>):</strong></span>
+  {% if can_fix %}
   <button class="small primary rd-act" name="action" value="fix" title="{{ 'Korrespondent' if trig == 'content' or current == 'suspect' else 'Fehlende Tags bzw. den Dokumenttyp' }} für die angehakten Dokumente vormerken – nur im Companion. Vorhandene Tags (z.B. „Inbox“) bleiben; übertragen wird erst unter „Für Paperless“">{% if trig == 'content' %}Korrespondent → „{{ p.condition }}“ vormerken{% elif current == 'suspect' %}Passenden Absender vormerken{% else %}Regel anwenden (vormerken){% endif %}</button>
+  {% endif %}
+  {% if current == 'hidden' %}
+  <button class="small rd-act" formaction="/rules/{{ p.id }}/docs/act" name="act" value="unhide-many|" title="Angehakte wieder in ihrer Gruppe anzeigen">wieder einblenden</button>
+  {% else %}
+  <button class="small rd-act" formaction="/rules/{{ p.id }}/docs/act" name="act" value="hide-many|" title="Die angehakten Dokumente sind richtig so – hier nicht mehr anzeigen. An den Dokumenten ändert sich nichts.">✓ passt so – ausblenden</button>
+  {% endif %}
   <button type="button" class="small link" onclick="rdPick(true)">alle anhaken</button>
   <button type="button" class="small link" onclick="rdPick(false)">keine</button>
-  <small class="muted">{% if trig == 'content' or current == 'suspect' %}Nur der Korrespondent ändert sich, Tags bleiben.{% else %}Vorhandene Tags bleiben – es wird nur ergänzt bzw. der Typ gesetzt.{% endif %}</small>
+  {% if can_fix %}<small class="muted">{% if trig == 'content' or current == 'suspect' %}Vormerken ändert nur den Korrespondenten, Tags bleiben.{% else %}Vormerken ergänzt nur – vorhandene Tags bleiben.{% endif %}</small>{% endif %}
 </form>
 {% endif %}
 <form method="post" action="/rules/{{ p.id }}/docs/act" id="rd-one" hidden><input type="hidden" name="back" value="{{ back_url }}"></form>
@@ -77,8 +84,8 @@
 <div class="rule-doc-list">
   {% for e in items %}
   <details class="rule-doc grp-{{ current }}">
-    <summary class="{{ 'with-pick' if can_fix }}">
-      {% if can_fix %}<input type="checkbox" form="rd-fix" name="fix" value="{{ e.id }}" class="rd-pick" onclick="event.stopPropagation()" onchange="rdCount()" aria-label="Dokument anhaken">{% endif %}
+    <summary class="{{ 'with-pick' if can_pick }}">
+      {% if can_pick %}<input type="checkbox" form="rd-fix" name="fix" value="{{ e.id }}" class="rd-pick" onclick="event.stopPropagation()" onchange="rdCount()" aria-label="Dokument anhaken">{% endif %}
       <img class="thumb" src="/documents/{{ e.id }}/preview?kind=thumb" alt="" loading="lazy">
       <span class="rule-doc-body">
         <strong>{{ e.title or ('#' ~ e.id) }}</strong>

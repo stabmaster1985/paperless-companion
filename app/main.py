@@ -2906,6 +2906,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
                       items=items, rule_label=rule_proposals.label, term_label=identifiers.term_label, msg=msg, tag=tag,
                       tag_choices=sorted(tag_counts.items(), key=lambda x: (-x[1], x[0].lower()))[:30],
                       can_fix=current in ("changed", "conflicts", "suspect"),
+                      can_pick=current in ("changed", "conflicts", "suspect", "missed", "hidden"),
                       rule_terms=set(proposal.match_terms or []), correspondents=metadata.correspondent_names(session),
                       back_url="/rules/" + str(proposal_id) + "/docs?" + urlencode(
                           [(k, v) for k, v in (("group", current), ("tag", tag)) if v]))
@@ -2921,7 +2922,17 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         back = str(form.get("back") or "")
         back = back if back.startswith(f"/rules/{proposal_id}/docs") else f"/rules/{proposal_id}/docs"
         op, _, arg = str(form.get("act") or "").partition("|")
-        if op in ("hide", "unhide") and arg.isdigit():
+        if op in ("hide-many", "unhide-many"):
+            ids = [int(i) for i in form.getlist("fix") if str(i).isdigit()]
+            rule_proposals.set_exceptions(session, proposal, ids, op == "hide-many")
+            if not ids:
+                msg = "Nichts angehakt"
+            elif op == "hide-many":
+                msg = (f"{len(ids)} Dokument{'e' if len(ids) != 1 else ''} als „passt so“ ausgeblendet – an den Dokumenten "
+                       "ändert sich nichts (unter „Ausgeblendet“ wieder einblenden)")
+            else:
+                msg = f"{len(ids)} Dokument{'e' if len(ids) != 1 else ''} wieder eingeblendet"
+        elif op in ("hide", "unhide") and arg.isdigit():
             rule_proposals.set_exception(session, proposal, int(arg), op == "hide")
             msg = ("Ausgeblendet – das Dokument bleibt, wie es ist, und erscheint hier nicht mehr (unter „Ausgeblendet“ "
                    "wieder einblenden)") if op == "hide" else "Wieder eingeblendet"

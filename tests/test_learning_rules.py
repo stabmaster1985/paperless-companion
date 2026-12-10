@@ -893,6 +893,15 @@ def test_rule_document_actions(client):
     assert "Ausgeblendet (1)" in page and "Brief 780" in page and "wieder einblenden" in page
     client.post(f"/rules/{pid}/docs/act", data={"act": "unhide|780", "back": base})
     assert "Brief 780" in client.get(base).text
+    # gesammelt ausblenden und wieder einblenden (Haken aus der Leiste „Angehakte“)
+    assert "✓ passt so – ausblenden</button>" in client.get(base).text.split('id="rd-fix"')[1].split("</form>")[0]
+    r = client.post(f"/rules/{pid}/docs/act", data={"act": "hide-many|", "fix": ["780", "781"], "back": base})
+    assert "2 Dokumente als „passt so“ ausgeblendet" in r.text and "Anderer Absender (0)" in r.text
+    page = client.get(f"/rules/{pid}/docs?group=hidden").text
+    assert "Ausgeblendet (2)" in page and 'value="unhide-many|"' in page
+    r = client.post(f"/rules/{pid}/docs/act", data={"act": "unhide-many|", "fix": ["780", "781"], "back": base})
+    assert "2 Dokumente wieder eingeblendet" in r.text and "Anderer Absender (2)" in r.text
+    assert "Nichts angehakt" in client.post(f"/rules/{pid}/docs/act", data={"act": "hide-many|", "back": base}).text
     # anderer Korrespondent
     r = client.post(f"/rules/{pid}/docs/act", data={"act": "corr|781", "corr_781": "Unitymedia Kabel", "back": base})
     assert "Korrespondent „Unitymedia Kabel“ vorgemerkt" in r.text
