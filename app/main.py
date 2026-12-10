@@ -2894,6 +2894,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             groups.append(("missed", "Nicht erkannt", pv["missed"]))
         elif pv.get("suspect"):
             groups.append(("suspect", "Absender fraglich", pv["suspect"]))
+        if pv.get("hidden"):
+            groups.append(("hidden", "Ausgeblendet", pv["hidden"]))
         current = group if group in {g[0] for g in groups} else next((g[0] for g in groups if g[2]), "matched")
         items = dict((k, v) for k, _, v in groups)[current]
         # Filter nach einem Tag, z.B. nur Dokumente, die noch in der „Inbox“ liegen
@@ -2904,8 +2906,48 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
                       items=items, rule_label=rule_proposals.label, term_label=identifiers.term_label, msg=msg, tag=tag,
                       tag_choices=sorted(tag_counts.items(), key=lambda x: (-x[1], x[0].lower()))[:30],
                       can_fix=current in ("changed", "conflicts", "suspect"),
+                      rule_terms=set(proposal.match_terms or []), correspondents=metadata.correspondent_names(session),
                       back_url="/rules/" + str(proposal_id) + "/docs?" + urlencode(
                           [(k, v) for k, v in (("group", current), ("tag", tag)) if v]))
+
+    @app.post("/rules/{proposal_id}/docs/act")
+    async def rule_docs_act(request: Request, proposal_id: int, session: Session = Depends(get_session)):
+        """Aktionen direkt an einem Dokument der Regel: „passt so“ ausblenden/wieder einblenden, Merkmal aus der Regel
+        entfernen, Merkmal als eigenes markieren, anderen Korrespondenten vormerken. Nichts geht sofort nach Paperless."""
+        proposal = session.get(RuleProposal, proposal_id)
+        if proposal is None:
+            raise HTTPException(404)
+        form = await request.form()
+        back = str(form.get("back") or "")
+        back = back if back.startswith(f"/rules/{proposal_id}/docs") else f"/rules/{proposal_id}/docs"
+        op, _, arg = str(form.get("act") or "").partition("|")
+        if op in ("hide", "unhide") and arg.isdigit():
+            rule_proposals.set_exception(session, proposal, int(arg), op == "hide")
+            msg = ("Ausgeblendet – das Dokument bleibt, wie es ist, und erscheint hier nicht mehr (unter „Ausgeblendet“ "
+                   "wieder einblenden)") if op == "hide" else "Wieder eingeblendet"
+        elif op == "drop" and arg in (proposal.match_terms or []):
+            rule_proposals.update(proposal, list(proposal.tags or []), proposal.document_type,
+                                  [t for t in proposal.match_terms if t != arg])
+            msg = f"„{identifiers.term_label(arg)}“ aus der Regel entfernt – die Regel trifft solche Dokumente nicht mehr"
+        elif op == "own" and arg:
+            item = session.get(KeyValue, identifiers.OWN_KEY)
+            own = set(json.loads(item.value)) if item else set()
+            identifiers.set_own_terms(session, identifiers.OWN_KEY, own | {arg})
+            for p in session.scalars(select(RuleProposal).where(RuleProposal.trigger == "content")):
+                if arg in (p.match_terms or []):
+                    p.match_terms = [t for t in p.match_terms if t != arg]
+            msg = f"„{identifiers.term_label(arg)}“ ist als eigenes Merkmal markiert und wird bei keiner Regel mehr verwendet"
+        elif op == "corr" and arg.isdigit():
+            doc = session.get(Document, int(arg))
+            name = str(form.get(f"corr_{arg}") or "").strip()
+            if doc is None or not name:
+                msg = "Bitte einen Korrespondenten eintragen"
+            else:
+                rule_proposals.set_correspondent(session, doc, name)
+                msg = f"„{doc.title or doc.id}“: Korrespondent „{name}“ vorgemerkt – übertragen unter „Für Paperless“"
+        else:
+            msg = "Keine Aktion erkannt"
+        return RedirectResponse(f"{back}{'&' if '?' in back else '?'}msg={quote(msg)}", status_code=303)
 
     @app.post("/rules/own-term")
     def rules_own_term(own_term: str = Form(...), undo: str = Form(""), session: Session = Depends(get_session)):

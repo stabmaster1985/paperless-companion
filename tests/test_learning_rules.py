@@ -865,3 +865,46 @@ def test_misassigned_documents_are_found(client):
     assert "Für 2 Dokumente vorgemerkt" in r.text
     with session_scope() as s:
         assert s.get(Document, 740).meta_accepted["correspondent"]["value"] == "Stadtwerke"
+
+
+def test_rule_document_actions(client):
+    """Aktionen direkt am Dokument (ohne Aufklappen): passt so – ausblenden / wieder einblenden, Merkmal aus der Regel
+    entfernen, Merkmal als eigenes markieren, anderen Korrespondenten vormerken."""
+    TEXT_UM = "Unitymedia GmbH · Postfach · www.vodafone.de · Kundennummer: 555-111"
+    with session_scope() as s:
+        for i in range(6):
+            add_text_doc(s, 760 + i, "Vodafone Team", "Vodafone GmbH · www.vodafone.de · USt-IdNr. DE273235141")
+        for i in range(2):
+            add_text_doc(s, 780 + i, "Unitymedia", TEXT_UM)
+    client.get("/rules")
+    with session_scope() as s:
+        p = s.query(RuleProposal).filter_by(correspondent="text:Vodafone Team").one()
+        pid, terms = p.id, list(p.match_terms)
+    assert "domain:vodafone.de" in terms
+    base = f"/rules/{pid}/docs?group=conflicts"
+    page = client.get(base).text
+    head = page.split("Brief 780")[1].split("</summary>")[0]  # alles ohne Aufklappen in der Zeile
+    assert "passt so – ausblenden" in head and "aus Regel entfernen" in head and "gehört mir" in head
+    assert 'name="corr_780"' in head and 'value="corr|780"' in head
+    # passt so → ausgeblendet, wieder einblenden
+    r = client.post(f"/rules/{pid}/docs/act", data={"act": "hide|780", "back": base})
+    assert "Ausgeblendet" in r.text and "Brief 780" not in client.get(base).text
+    page = client.get(f"/rules/{pid}/docs?group=hidden").text
+    assert "Ausgeblendet (1)" in page and "Brief 780" in page and "wieder einblenden" in page
+    client.post(f"/rules/{pid}/docs/act", data={"act": "unhide|780", "back": base})
+    assert "Brief 780" in client.get(base).text
+    # anderer Korrespondent
+    r = client.post(f"/rules/{pid}/docs/act", data={"act": "corr|781", "corr_781": "Unitymedia Kabel", "back": base})
+    assert "Korrespondent „Unitymedia Kabel“ vorgemerkt" in r.text
+    with session_scope() as s:
+        assert s.get(Document, 781).meta_accepted["correspondent"]["value"] == "Unitymedia Kabel"
+    # zu allgemeines Merkmal entfernen → keine Konflikte mehr
+    r = client.post(f"/rules/{pid}/docs/act", data={"act": "drop|domain:vodafone.de", "back": base})
+    assert "aus der Regel entfernt" in r.text
+    with session_scope() as s:
+        p = s.get(RuleProposal, pid)
+        assert "domain:vodafone.de" not in p.match_terms and p.edited
+    assert "Anderer Absender (0)" in client.get(f"/rules/{pid}/docs").text
+    # gehört mir
+    r = client.post(f"/rules/{pid}/docs/act", data={"act": "own|vat:DE273235141", "back": base})
+    assert "eigenes Merkmal" in r.text

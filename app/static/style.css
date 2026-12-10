@@ -986,3 +986,7 @@ button .info-dot:hover, a .info-dot:hover, summary .info-dot:hover { opacity: 1;
 .rd-pick { width: auto; margin: 0 .4rem 0 0; flex: none; }
 .rd-filter label { display: inline-flex; gap: .4rem; align-items: center; }
 .rd-filter select { width: auto; }
+.rd-actions { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: center; margin-top: .35rem; font-size: .85rem; }
+.rd-term, .rd-corr { display: inline-flex; flex-wrap: wrap; gap: .25rem; align-items: center; }
+.rd-corr input { width: 11rem; padding: .2rem .4rem; font-size: .85rem; }
+.rule-doc > summary.with-pick { grid-template-columns: auto auto 1fr; }

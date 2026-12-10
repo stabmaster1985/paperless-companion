@@ -71,6 +71,12 @@ IBAN, Domain oder Kundennummer erkennen. Mit Auswirkung auf dein Archiv, bevor d
 
 ![Dokumente zur Regel](docs/screenshots/regel-dokumente.png)
 
+Bei jedem Dokument stehen die passenden Aktionen direkt in der Zeile: „✓ passt so – ausblenden“ (nur im Companion,
+unter „Ausgeblendet“ wieder einblenden), bei Text-Regeln je Merkmal „aus Regel entfernen“ bzw. „gehört mir“ und
+„anderer Korrespondent“ zum Vormerken.
+
+![Aktionen an Dokumenten einer Regel](docs/screenshots/regel-dokument-aktionen.png)
+
 **Rechnungen** – offen, bezahlt, überfällig; passende Abbuchungen aus Firefly III werden vorgeschlagen. Filter nach
 Absender und Datum (Rechnungsdatum, sonst Fälligkeit); angehakte Rechnungen lassen sich gesammelt als bezahlt markieren
 (am Fälligkeitstag, heute oder an einem Datum) oder wieder öffnen – praktisch, um alte Rechnungen schnell abzuhaken.

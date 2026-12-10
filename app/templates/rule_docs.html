@@ -28,16 +28,17 @@
 </form>
 {% endif %}
 <div class="rd-explain muted"><small>
-  {% if trig == 'content' %}
+  {% if current == 'hidden' %}Diese Dokumente hast du als „passt so“ ausgeblendet – am Dokument ist nichts geändert. „wieder einblenden“ holt sie zurück in ihre Gruppe.
+  {% elif trig == 'content' %}
     {% if current == 'matched' %}Diese Dokumente stehen schon auf „{{ p.condition }}“ und enthalten eines seiner Merkmale – alles in Ordnung.
     {% elif current == 'changed' %}Diese Dokumente haben noch <strong>keinen</strong> Korrespondenten, enthalten aber Merkmale von „{{ p.condition }}“.
       <strong>Vormerken setzt den Korrespondenten auf „{{ p.condition }}“.</strong>
     {% elif current == 'conflicts' %}Diese Dokumente stehen auf einem <strong>anderen</strong> Absender, enthalten aber ein Merkmal von „{{ p.condition }}“
       (rot unten). Zwei Möglichkeiten:<br>
       ① Sie gehören wirklich zu „{{ p.condition }}“ → anhaken und <strong>Korrespondent auf „{{ p.condition }}“ setzen</strong>.<br>
-      ② Der andere Absender stimmt (z.B. Vorgänger- oder Tochterfirma, das Merkmal ist nur zu allgemein) → nichts tun.
-      Damit die Regel solche Dokumente künftig nicht trifft, an der Regel das zu allgemeine Merkmal abwählen
-      (<a href="/rules#rule-{{ p.id }}">zur Regel</a>).
+      ② Der andere Absender stimmt (z.B. Vorgänger- oder Tochterfirma) → <strong>„✓ passt so – ausblenden“</strong>; ist das Merkmal
+      zu allgemein, beim Merkmal <strong>„aus Regel entfernen“</strong> (bzw. „gehört mir“, wenn es deines ist).<br>
+      ③ Es gehört zu einem dritten Absender → unten bei <strong>„anderer Korrespondent“</strong> eintragen und vormerken.
     {% else %}Dokumente von „{{ p.condition }}“, die die Regel nicht erkennt (keines der Merkmale im Text) – ggf. ein weiteres Merkmal an der Regel ergänzen.{% endif %}
   {% elif current == 'matched' %}Diese Dokumente tragen schon, was die Regel setzen würde – hier prüfst du, ob die Regel wirklich zu ihnen passt.
   {% elif current == 'changed' %}Diese Dokumente erfüllen die Bedingung, sind aber anders abgelegt – <strong>Vormerken ergänzt</strong> die fehlenden Tags bzw. setzt den Typ (unten bei jedem Dokument).
@@ -57,11 +58,13 @@
   <small class="muted">{% if trig == 'content' or current == 'suspect' %}Nur der Korrespondent ändert sich, Tags bleiben.{% else %}Vorhandene Tags bleiben – es wird nur ergänzt bzw. der Typ gesetzt.{% endif %}</small>
 </form>
 {% endif %}
+<form method="post" action="/rules/{{ p.id }}/docs/act" id="rd-one" hidden><input type="hidden" name="back" value="{{ back_url }}"></form>
+<datalist id="rd-corrs">{% for n in correspondents %}<option value="{{ n }}">{% endfor %}</datalist>
 {% if items %}
 <div class="rule-doc-list">
   {% for e in items %}
   <details class="rule-doc grp-{{ current }}">
-    <summary>
+    <summary class="{{ 'with-pick' if can_fix }}">
       {% if can_fix %}<input type="checkbox" form="rd-fix" name="fix" value="{{ e.id }}" class="rd-pick" onclick="event.stopPropagation()" onchange="rdCount()" aria-label="Dokument anhaken">{% endif %}
       <img class="thumb" src="/documents/{{ e.id }}/preview?kind=thumb" alt="" loading="lazy">
       <span class="rule-doc-body">
@@ -74,6 +77,27 @@
           {% if e.set_corr and current in ('changed', 'conflicts', 'suspect') %}<span class="rd-change">Korrespondent: {{ e.correspondent or 'leer' }} → <strong>{{ e.set_corr }}</strong></span> · {% endif %}
           {% if e.terms %}enthält {{ e.terms|map('term')|join(', ') }}{% endif %}
           {% if e.add %}fehlt: {{ e.add|join(', ') }}{% endif %}{% if e.type_to %}{{ ' · ' if e.add }}Typ {{ e.type_from or 'leer' }} → {{ e.type_to }}{% endif %}</small>{% endif %}
+        {# Aktionen direkt am Dokument – ohne Aufklappen #}
+        <span class="rd-actions" onclick="if (!event.target.closest('button, input')) event.preventDefault(); event.stopPropagation()">
+          {% if current == 'hidden' %}
+          <button form="rd-one" name="act" value="unhide|{{ e.id }}" class="small link" title="Wieder in der Liste dieser Regel anzeigen">wieder einblenden</button>
+          {% elif current != 'matched' %}
+          <button form="rd-one" name="act" value="hide|{{ e.id }}" class="small" title="Das Dokument ist richtig so – hier nicht mehr anzeigen. Am Dokument ändert sich nichts.">✓ passt so – ausblenden</button>
+          {% endif %}
+          {% if trig == 'content' and current in ('conflicts', 'hidden') %}
+            {% for t in e.terms or [] if t in rule_terms %}
+            <span class="rd-term">„{{ t|term }}“:
+              <button form="rd-one" name="act" value="drop|{{ t }}" class="small link" title="Dieses Merkmal ist zu allgemein (z.B. Domain einer Mutterfirma) – aus der Regel entfernen, sie trifft solche Dokumente dann nicht mehr">aus Regel entfernen</button>
+              <button form="rd-one" name="act" value="own|{{ t }}" class="small link" title="Das ist dein eigenes Merkmal (z.B. deine IBAN oder Kundennummer) – bei keiner Regel mehr verwenden">gehört mir</button></span>
+            {% endfor %}
+          {% endif %}
+          {% if current not in ('hidden', 'missed') %}
+          <span class="rd-corr">anderer Korrespondent:
+            <input form="rd-one" name="corr_{{ e.id }}" list="rd-corrs" placeholder="Name …" aria-label="anderer Korrespondent"
+              onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.nextElementSibling.click(); }">
+            <button form="rd-one" name="act" value="corr|{{ e.id }}" class="small" title="Diesen Korrespondenten für das Dokument vormerken – übertragen erst unter „Für Paperless“">vormerken</button></span>
+          {% endif %}
+        </span>
       </span>
     </summary>
     <div class="rule-doc-preview">

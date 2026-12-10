@@ -159,6 +159,11 @@ def start_demo(data: Path, port: int) -> None:
                          created=date(2025 + i // 12, i % 12 + 1, 5))
             identifiers.store(d, text)
             s.add(d)
+        # ein Brief des Wasserverbands, der die Stadtwerke-Domain nennt (für „Anderer Absender“)
+        d = Document(id=314, title="Wasserabrechnung 2025", correspondent="Wasserverband Muster", document_type="Rechnung",
+                     tags=["Haus"], extraction_state="skipped", created=date(2026, 2, 10))
+        identifiers.store(d, "Wasserverband Muster · Abrechnung über www.stadtwerke-musterstadt.de · Kundennummer: 88-1234")
+        s.add(d)
         for i in range(8):
             s.add(Document(id=400 + i, title=f"Beitragsrechnung Kfz {2019 + i}", correspondent="Musterversicherung AG",
                            document_type="Rechnung", tags=["Auto", "Versicherung"], extraction_state="skipped",
@@ -441,6 +446,9 @@ def shoot(base: str) -> None:
         p.locator("details.rule-doc summary").first.click()
         p.wait_for_timeout(500)
         p.screenshot(path=OUT / "regel-dokumente.png")
+        p.goto(base + href.split("?")[0] + "?group=conflicts")  # Aktionen direkt am Dokument
+        p.wait_for_timeout(300)
+        p.screenshot(path=OUT / "regel-dokument-aktionen.png", clip={"x": 0, "y": 120, "width": 1280, "height": 640})
         p.close()
         browser.close()
 

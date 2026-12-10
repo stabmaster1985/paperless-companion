@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.metadata import effective, rejected_tags
-from app.models import Document, MetaDecision, RuleProposal
+from app.models import Document, KeyValue, MetaDecision, RuleProposal
 from app.pipeline import is_unresolved_tag
 
 MIN_DOCS = 5
@@ -245,7 +245,64 @@ def suspect_sender(d: dict, owners: dict[str, str]) -> tuple[str, list[str]] | N
     return best, sorted(t for owner, t in hits if owner == best)
 
 
+EXCEPTIONS_KEY = "rule_exceptions"  # Regel → Dokumente, die „passen so“ (nur im Companion, ausgeblendet)
+
+
+def _exceptions_all(session: Session) -> dict[str, list[int]]:
+    import json
+
+    item = session.get(KeyValue, EXCEPTIONS_KEY)
+    data = json.loads(item.value) if item else {}
+    return data if isinstance(data, dict) else {}
+
+
+def exceptions(session: Session, proposal: RuleProposal) -> set[int]:
+    return set(_exceptions_all(session).get(proposal.correspondent, []))
+
+
+def set_exception(session: Session, proposal: RuleProposal, doc_id: int, hide: bool) -> None:
+    """Dokument bei dieser Regel als „passt so“ ausblenden bzw. wieder einblenden (ändert nichts am Dokument)."""
+    import json
+
+    data = _exceptions_all(session)
+    ids = set(data.get(proposal.correspondent, []))
+    ids = ids | {doc_id} if hide else ids - {doc_id}
+    if ids:
+        data[proposal.correspondent] = sorted(ids)
+    else:
+        data.pop(proposal.correspondent, None)
+    item = session.get(KeyValue, EXCEPTIONS_KEY)
+    if item is None:
+        session.add(KeyValue(key=EXCEPTIONS_KEY, value=json.dumps(data)))
+    else:
+        item.value = json.dumps(data)
+
+
+def set_correspondent(session: Session, doc: Document, name: str) -> None:
+    """Korrespondent für ein Dokument vormerken (wie „Korrigieren vormerken“, Quelle „Regel“) – übertragen wird erst
+    unter „Für Paperless“."""
+    stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    accepted = dict(doc.meta_accepted or {})
+    accepted["correspondent"] = {"value": name, "source": "rule", "new_tag": False, "at": stamp}
+    _decide(session, doc, "correspondent", "correspondent", name)
+    doc.meta_accepted = accepted
+    doc.meta_pending = True
+
+
 def preview(session: Session, proposal: RuleProposal, docs: list[dict] | None = None) -> dict:
+    """Was bewirkt die Regel? Ausreißer, ohne die Dokumente, die du als „passt so“ ausgeblendet hast (→ „hidden“)."""
+    pv = _preview(session, proposal, docs)
+    hidden_ids = exceptions(session, proposal)
+    hidden = []
+    for group in ("changed", "conflicts", "suspect", "missed"):
+        if group in pv and hidden_ids:
+            hidden += [e for e in pv[group] if e["id"] in hidden_ids]
+            pv[group] = [e for e in pv[group] if e["id"] not in hidden_ids]
+    pv["hidden"] = hidden
+    return pv
+
+
+def _preview(session: Session, proposal: RuleProposal, docs: list[dict] | None = None) -> dict:
     """Was bewirkt die Regel bei den bisherigen passenden Dokumenten? Ausreißer = vermutlich falsch einsortiert.
     Bei Korrespondenten-Regeln zusätzlich „Absender fraglich“: Die Merkmale im Text gehören zu einem anderen Absender."""
     trigger, condition = proposal.trigger or "correspondent", proposal.condition or proposal.correspondent
