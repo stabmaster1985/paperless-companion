@@ -123,6 +123,10 @@ class Settings(BaseSettings):
     # Regeln: Textmerkmale (IBAN, Domain …) im Hintergrund aus dem Archiv lesen; Tag, den vorgeschlagene Regeln zusätzlich setzen
     text_scan_enabled: bool = True
     rules_review_tag: str = ""  # eindeutige Treffer (Betrag + Rechnungsnr./IBAN) direkt als bezahlt markieren
+    # Freigegebene Regeln auf Knopfdruck in Paperless anlegen (Standard aus); eigenes Token mit Schreibrecht für
+    # Workflows/Tags/Korrespondenten/Typen – leer = das normale Paperless-Token
+    rules_create_enabled: bool = False
+    rules_write_token: str = ""
 
     # Aufbewahrung
     retention_tag: str = "Löschkandidat"

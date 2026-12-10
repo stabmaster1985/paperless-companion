@@ -3,7 +3,8 @@
 - Sprache: Oberfläche, Kommentare, Commit-Messages und Antworten an den Nutzer auf Deutsch.
 - Änderungen direkt auf `main` committen und pushen (so mit dem Nutzer vereinbart).
 - Paperless wird nur gelesen. Nichts darf ohne ausdrückliche Aktion des Nutzers nach Paperless geschrieben
-  werden (Vorschläge erst vormerken, dann gesammelt übertragen; Regeln werden nie automatisch angelegt).
+  werden (Vorschläge erst vormerken, dann gesammelt übertragen; Regeln werden nie automatisch angelegt – nur auf ausdrücklichen Klick „In Paperless anlegen“,
+  wenn das in den Einstellungen eingeschaltet ist).
 - Vor jedem Push: `.venv/bin/pytest` muss grün sein (läuft auch als GitHub Action).
 
 ## Screenshots aktuell halten

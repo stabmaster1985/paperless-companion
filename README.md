@@ -449,7 +449,12 @@ nicht verändert. Geprüft wird stündlich zusammen mit dem Zahlungsabgleich.
   - *Stichwort im Titel → Tags/Typ*: ab 5 Dokumenten zu 85 % einheitlich (nicht, wenn das Stichwort ohnehin an
     einem Absender hängt) → Zuordnung am Tag/Typ („Irgendein Wort“). Die App zeigt die heutige Zuordnung des Tags.
   - Du passt jede Regel an, siehst die Auswirkung auf deine bisherigen Dokumente und gibst sie frei; danach
-    zeigt die App die Klick-Anleitung und den API-Inhalt. Anlegen tust du die Regel selbst – der Companion schreibt nichts.
+    zeigt die App die Klick-Anleitung und den API-Inhalt. Anlegen tust du die Regel selbst – oder, wenn unter
+    Einstellungen → Regeln eingeschaltet (`RULES_CREATE_ENABLED=true`), mit **„In Paperless anlegen“**: Der Companion
+    sendet genau den gezeigten API-Inhalt (Workflow bzw. Zuordnung am Korrespondenten/Tag/Typ) und markiert die Regel
+    als angelegt. Fehlende Tags/Korrespondenten/Typen meldet er oder legt sie auf Wunsch mit an. Nie automatisch, nur
+    auf deinen Klick; dafür braucht der Paperless-Benutzer Schreibrecht – am besten ein eigenes Token nur dafür
+    (`RULES_WRITE_TOKEN`).
 - **Absender fraglich:** Bei Korrespondenten-Regeln prüft die App die Merkmale im Text (IBAN, Kundennr. …). Gehören
   sie zu einem anderen Absender (laut dessen Regel „Korrespondent aus Text“), steht das Dokument nicht unter „Schon
   passend“, sondern unter „Absender fraglich“ – mit dem passenden Absender zum Vormerken. Text-Regeln entstehen auch,

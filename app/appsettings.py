@@ -86,6 +86,10 @@ SECTIONS: list[tuple[str, list[tuple[str, str, str]]]] = [
     ("Regeln", [
         ("text_scan_enabled", "Textmerkmale im Hintergrund lesen", "IBAN, Domain, Kundennr. – für „Korrespondent aus Text“; nur lesend, ohne AI"),
         ("rules_review_tag", "Prüf-Tag in Regel-Vorschlägen", "z.B. „Zu prüfen“ – wird in jede Regel-Anleitung aufgenommen, leer = nicht"),
+        ("rules_create_enabled", "Regeln auf Knopfdruck in Paperless anlegen",
+         "zeigt bei freigegebenen Regeln „In Paperless anlegen“ – nie automatisch, nur auf deinen Klick"),
+        ("rules_write_token", "Token mit Schreibrecht für Regeln",
+         "nur dafür: Workflows, Tags, Korrespondenten und Dokumenttypen anlegen/ändern; leer = das Paperless-Token"),
     ]),
     ("Steuer und Aufbewahrung", [
         ("tax_tags", "Steuer-Tags", "kommagetrennt; Dokumenttypen unter „Dokumenttypen“"),
@@ -135,7 +139,7 @@ SECTIONS: list[tuple[str, list[tuple[str, str, str]]]] = [
 ]
 FIELDS = {name: (label, hint) for _, items in SECTIONS for name, label, hint in items}
 SECRETS = {"paperless_token", "firefly_token", "ntfy_token", "smtp_password", "update_github_token", "mqtt_password",
-           "update_webhook_secret", "webhook_token", "ics_token", "api_token"}
+           "update_webhook_secret", "webhook_token", "ics_token", "api_token", "rules_write_token"}
 CHOICES = {
     "llm_provider": [("ollama", "ja (Ollama)"), ("none", "nein, nur Regeln")],
     "summary_mode": [("off", "aus"), ("manual", "nur per Knopf"), ("new", "automatisch für neue Dokumente")],

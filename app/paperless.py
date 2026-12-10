@@ -144,6 +144,19 @@ class PaperlessClient:
         name = unquote(match.group(1)) if match else f"{doc_id}.pdf"
         return response.content, name
 
+    def write(self, method: str, path: str, data: dict) -> dict:
+        """POST/PATCH an die Paperless-API (nur für ausdrücklich ausgelöste Aktionen, z.B. „Regel anlegen“).
+        Fehler mit der Antwort von Paperless, damit klar ist, welches Feld nicht passt."""
+        try:
+            response = self._client.request(method, path, json=data)
+            response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            body = " ".join((exc.response.text or "").split())[:400]
+            raise PaperlessError(f"{method} {path}: {explain(exc)}" + (f" – {body}" if body and body not in explain(exc) else "")) from exc
+        except httpx.HTTPError as exc:
+            raise PaperlessError(f"{method} {path}: {explain(exc)}") from exc
+        return response.json() if response.content else {}
+
     def ensure_tag(self, name: str) -> int:
         for item in self._paginate("/api/tags/", page_size=500, name__iexact=name):
             if item["name"].lower() == name.lower():

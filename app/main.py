@@ -23,12 +23,12 @@ from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import activity, appsettings, backups, bulk, reserves, cancellations, dunning, localdata, recurring, cases, mqtt, reimbursements, series, help as helptexts, identifiers, learning, paperless_rules, receipts, rules as rule_proposals, seriesdocs, notices, deadlines, events, fields, highlight, ics, metadata, notify, payments, pipeline, reminders, retention, selection, tax
+from app import activity, appsettings, backups, bulk, reserves, cancellations, dunning, localdata, recurring, cases, mqtt, reimbursements, series, help as helptexts, identifiers, learning, paperless_rules, receipts, rules as rule_proposals, rules_create, seriesdocs, notices, deadlines, events, fields, highlight, ics, metadata, notify, payments, pipeline, reminders, retention, selection, tax
 from app.config import Settings, get_settings
 from app.db import get_session, init_db, session_scope
 from app.models import Case, CaseDocument, CaseEntry, Contract, Document, Invoice, KeyValue, PaymentMatch, ReceiptCheck, RuleProposal, RetentionLog, RetentionRule, Warranty
 from app.firefly import FireflyError, Transaction
-from app.paperless import PaperlessError
+from app.paperless import PaperlessClient, PaperlessError
 from app.version import Version
 from app.worker import Worker, make_firefly, make_ollama, make_paperless
 
@@ -2868,6 +2868,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             own_terms=sorted(identifiers.own_terms(session)), manual_own=set(json.loads(session.get(KeyValue, identifiers.OWN_KEY).value))
             if session.get(KeyValue, identifiers.OWN_KEY) else set(),
             ids_error=ids_error, similar=rule_proposals.similar_names(session),
+            create_enabled=settings.rules_create_enabled,
+            missing_for=lambda p: rules_create.missing(p, existing["objects"], settings.rules_review_tag),
             profiles=learning.profiles(session), accuracy=learning.accuracy(session), LEARN_FIELDS=learning.FIELDS,
             tag_choices=tag_choices, doctype_choices=doctype_choices, MIN_DOCS=rule_proposals.MIN_DOCS,
             SHARE=int(rule_proposals.SHARE * 100), KEYWORD_SHARE=int(rule_proposals.KEYWORD_SHARE * 100),
@@ -2926,6 +2928,25 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         learning.set_disabled(session, name, attr, disabled == "1")
         msg = f"„{learning.FIELDS.get(attr, attr)}“ für {name} " + ("abgeschaltet" if disabled == "1" else "wieder aktiv")
         return RedirectResponse(f"/rules?msg={quote(msg)}#learned", status_code=303)
+
+    @app.post("/rules/proposals/{proposal_id}/create")
+    def rules_create_in_paperless(proposal_id: int, create_missing: str = Form(""), session: Session = Depends(get_session)):
+        """Freigegebene Regel auf deinen Klick in Paperless anlegen (nur wenn in den Einstellungen eingeschaltet)."""
+        from app import rules_create
+
+        proposal = session.get(RuleProposal, proposal_id)
+        if proposal is None:
+            raise HTTPException(404)
+        if not settings.rules_create_enabled:
+            msg = "Anlegen in Paperless ist ausgeschaltet – unter Einstellungen → Regeln einschalten"
+        else:
+            client = PaperlessClient(settings.paperless_url, settings.rules_write_token or settings.paperless_token, timeout=30)
+            try:
+                result = rules_create.create(session, proposal, client, settings.rules_review_tag, create_missing == "1")
+            finally:
+                client.close()
+            msg = result.message
+        return RedirectResponse(f"/rules?msg={quote(msg)}#rule-{proposal_id}", status_code=303)
 
     @app.post("/rules/proposals/{proposal_id}")
     async def rules_proposal(proposal_id: int, request: Request, session: Session = Depends(get_session)):

@@ -66,7 +66,7 @@
   </div>
   <p class="muted">Ein neues Dokument hat zunächst nur seinen Text. Deshalb zuerst den <strong>Korrespondenten aus dem Text</strong> erkennen –
     die Regeln für Tags und Typ bauen darauf auf. Ablauf je Regel: prüfen und anpassen → Auswirkung und Ausreißer ansehen →
-    Ausreißer zum Korrigieren vormerken → <strong>freigeben</strong> → nach der Anleitung selbst in Paperless anlegen. Der Companion schreibt nichts nach Paperless.
+    Ausreißer zum Korrigieren vormerken → <strong>freigeben</strong> → nach der Anleitung selbst in Paperless anlegen – oder, wenn unter Einstellungen eingeschaltet, mit „In Paperless anlegen“. Von sich aus schreibt der Companion nichts nach Paperless.
     {% if review_tag %}Freigegebene Regeln setzen zusätzlich den Prüf-Tag „{{ review_tag }}“ – den entfernst du nach dem Drüberschauen.
     {% else %}Tipp: Unter <a href="/settings#app-settings">Einstellungen → Regeln</a> einen Prüf-Tag (z.B. „Zu prüfen“) eintragen – dann setzt jede Regel ihn mit.{% endif %}</p>
   {% if scan_enabled %}
@@ -252,6 +252,20 @@
           {% if review_tag %}<br><small class="muted">„{{ review_tag }}“ markiert neue Dokumente zur Kontrolle – nach dem Drüberschauen entfernen.</small>{% endif %}</li>
         <li>Speichern, dann hier „In Paperless angelegt“ klicken.</li>
       </ol>
+      {% endif %}
+      {% if create_enabled %}
+      {% set gaps = missing_for(p) %}
+      <form method="post" action="/rules/proposals/{{ p.id }}/create" class="create-in-paperless"
+        onsubmit="return confirm('Regel „{{ rule_label(p)|replace("'", "’") }}“ jetzt in Paperless anlegen?{% if trig == 'content' %} Die Zuordnung am Korrespondenten wird ersetzt.{% elif trig == 'keyword' %} Die Zuordnung an Tag/Typ wird gesetzt.{% else %} Es entsteht ein neuer Workflow.{% endif %}')">
+        <button class="small primary" title="Genau den unten gezeigten API-Inhalt an Paperless senden und die Regel danach als „In Paperless angelegt“ markieren – nur auf deinen Klick">In Paperless anlegen</button>
+        {% if gaps %}
+        <label class="check"><input type="checkbox" name="create_missing" value="1"> fehlende mit anlegen:
+          {% for e, names in gaps.items() %}{{ {'tags': 'Tag', 'correspondents': 'Korrespondent', 'document_types': 'Dokumenttyp'}[e] }} {% for n in names %}„{{ n }}“{{ ', ' if not loop.last }}{% endfor %}{{ '; ' if not loop.last }}{% endfor %}</label>
+        {% endif %}
+        <small class="muted">statt der Klick-Anleitung oben – braucht in Paperless das Recht, Workflows bzw. Zuordnungen anzulegen</small>
+      </form>
+      {% else %}
+      <p class="muted"><small>Tipp: Unter <a href="/settings#app-settings">Einstellungen → Regeln</a> lässt sich „In Paperless anlegen“ einschalten – dann legt der Companion die Regel auf deinen Klick selbst an.</small></p>
       {% endif %}
       {% if payload %}
       <details><summary>Technischer Inhalt für die Paperless-API (zur Kontrolle)</summary>
