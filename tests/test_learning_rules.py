@@ -908,3 +908,45 @@ def test_rule_document_actions(client):
     # gehört mir
     r = client.post(f"/rules/{pid}/docs/act", data={"act": "own|vat:DE273235141", "back": base})
     assert "eigenes Merkmal" in r.text
+
+
+def test_add_text_term_to_rule(client, mock_api):
+    """Merkmal „Text“ ergänzen (oder-verknüpft): Paperless-Volltextsuche findet die Dokumente, sie erscheinen unter
+    „Erkannt“; neue Dokumente werden beim Lesen geprüft; das Paperless-Muster enthält den Text."""
+    from app import identifiers
+    from app import rules as rr
+
+    with session_scope() as s:
+        for i in range(6):
+            add_text_doc(s, 800 + i, "Vodafone Team", "Vodafone GmbH · USt-IdNr. DE273235141")
+        for i in range(3):  # Briefe ohne USt-IdNr., aber mit Firmenname
+            add_text_doc(s, 820 + i, "Vodafone Team", "Vodafone Kabel Deutschland · Ihre Bestellung")
+    client.get("/rules")
+    with session_scope() as s:
+        pid = s.query(RuleProposal).filter_by(correspondent="text:Vodafone Team").one().id
+    assert "Nicht erkannt (3)" in client.get(f"/rules/{pid}/docs").text
+    import httpx
+
+    listing = next(r for r in mock_api.routes if "'/api/documents/'" in repr(r.pattern))
+    plain = listing.return_value
+    listing.side_effect = lambda req: httpx.Response(200, json={"count": 3, "next": None, "results": [
+        {"id": 820}, {"id": 821}, {"id": 822}]}) if "Kabel" in req.url.params.get("query", "") else plain
+    page = client.get(f"/rules/{pid}/docs").text
+    assert "Merkmale (eines genügt)" in page and 'name="new_term"' in page
+    r = client.post(f"/rules/{pid}/docs/act", data={"act": "add|", "new_term": "Vodafone  Kabel Deutschland",
+                                                    "back": f"/rules/{pid}/docs"})
+    assert "Text „Vodafone Kabel Deutschland“ als weiteres Merkmal ergänzt" in r.text and "in 3 Dokumenten gefunden" in r.text
+    page = client.get(f"/rules/{pid}/docs").text
+    assert "Erkannt (9)" in page and "Nicht erkannt (0)" in page
+    with session_scope() as s:
+        p = s.get(RuleProposal, pid)
+        assert "text:Vodafone Kabel Deutschland" in p.match_terms and p.edited
+        assert r"Vodafone\s+Kabel\s+Deutschland" in rr.text_regex(p.match_terms)
+        # neues Dokument: beim Lesen gefunden
+        doc = Document(id=830, title="Neu", tags=[], extraction_state="skipped")
+        identifiers.store(doc, "VODAFONE KABEL\\nDEUTSCHLAND GmbH".replace("\\n", "\n"), identifiers.phrases(s))
+        assert doc.identifiers["text"] == ["Vodafone Kabel Deutschland"]
+    r = client.post(f"/rules/{pid}/docs/act", data={"act": "add|", "new_term": "DE89 3704 0044 0532 0130 00",
+                                                    "back": f"/rules/{pid}/docs"})
+    assert "IBAN DE89370400440532013000 als weiteres Merkmal" in r.text
+    assert "Bitte mindestens 4 Zeichen" in client.post(f"/rules/{pid}/docs/act", data={"act": "add|", "new_term": "ab"}).text

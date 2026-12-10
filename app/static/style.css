@@ -990,3 +990,8 @@ button .info-dot:hover, a .info-dot:hover, summary .info-dot:hover { opacity: 1;
 .rd-term, .rd-corr { display: inline-flex; flex-wrap: wrap; gap: .25rem; align-items: center; }
 .rd-corr input { width: 11rem; padding: .2rem .4rem; font-size: .85rem; }
 .rule-doc > summary.with-pick { grid-template-columns: auto auto 1fr; }
+.rd-terms { display: flex; flex-wrap: wrap; gap: .35rem .5rem; align-items: center; margin: -.25rem 0 .75rem; font-size: .9rem; }
+.rd-term-chip { display: inline-flex; align-items: center; gap: .15rem; padding: .1rem .2rem .1rem .55rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+.rd-term-chip button { padding: 0 .3rem; }
+.rd-add { display: inline-flex; gap: .3rem; align-items: center; }
+.rd-add input { width: 16rem; max-width: 60vw; padding: .25rem .45rem; }

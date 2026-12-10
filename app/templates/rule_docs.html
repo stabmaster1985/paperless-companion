@@ -11,6 +11,18 @@
   {% else %}→ {{ p.tags|join(', ') }}{{ ', ' if p.tags and p.document_type }}{{ ('Typ ' ~ p.document_type) if p.document_type else '' }}{% endif %}</span></p>
 
 {% if msg %}<div class="notice ok">{{ msg }}</div>{% endif %}
+{% if trig == 'content' %}
+<div class="rd-terms">
+  <span class="muted">Merkmale (eines genügt):</span>
+  {% for t in p.match_terms or [] %}<span class="rd-term-chip">{{ t|term }}
+    <button form="rd-one" name="act" value="drop|{{ t }}" class="small link" title="Merkmal aus der Regel entfernen">✕</button></span>{% endfor %}
+  <span class="rd-add">
+    <input form="rd-one" name="new_term" placeholder="Merkmal ergänzen: Text, IBAN, USt-IdNr. …" aria-label="Merkmal ergänzen"
+      onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.nextElementSibling.click(); }">
+    <button form="rd-one" name="act" value="add|" class="small" title="Weiteres Merkmal – oder-verknüpft: ein Text (z.B. Firmenname „Unitymedia Kabel BW“, Vertragsnummer), eine IBAN, USt-IdNr. oder Domain. Die App sucht es per Paperless-Volltextsuche in allen Dokumenten (nur lesend)">hinzufügen</button>
+  </span>
+</div>
+{% endif %}
 <nav class="tabs" aria-label="Gruppe">
   {% for key, label, entries in groups %}
   <a href="/rules/{{ p.id }}/docs?group={{ key }}{{ '&tag=' ~ tag|urlencode if tag }}" class="grp-{{ key }} {{ 'active' if current == key }}">{{ label }} ({{ entries|length }})</a>
@@ -39,7 +51,8 @@
       ② Der andere Absender stimmt (z.B. Vorgänger- oder Tochterfirma) → <strong>„✓ passt so – ausblenden“</strong>; ist das Merkmal
       zu allgemein, beim Merkmal <strong>„aus Regel entfernen“</strong> (bzw. „gehört mir“, wenn es deines ist).<br>
       ③ Es gehört zu einem dritten Absender → unten bei <strong>„anderer Korrespondent“</strong> eintragen und vormerken.
-    {% else %}Dokumente von „{{ p.condition }}“, die die Regel nicht erkennt (keines der Merkmale im Text) – ggf. ein weiteres Merkmal an der Regel ergänzen.{% endif %}
+    {% else %}Dokumente von „{{ p.condition }}“, die die Regel nicht erkennt (keines der Merkmale im Text). Kommt in ihnen etwas
+      Typisches vor – Firmenname, Vertragsnummer –, oben bei „Merkmal ergänzen“ eintragen: Ein Merkmal genügt.{% endif %}
   {% elif current == 'matched' %}Diese Dokumente tragen schon, was die Regel setzen würde – hier prüfst du, ob die Regel wirklich zu ihnen passt.
   {% elif current == 'changed' %}Diese Dokumente erfüllen die Bedingung, sind aber anders abgelegt – <strong>Vormerken ergänzt</strong> die fehlenden Tags bzw. setzt den Typ (unten bei jedem Dokument).
   {% elif current == 'conflicts' %}Hier würde die Regel einen gepflegten Wert überschreiben (unten „Typ … → …“) – genau prüfen, ob die Regel oder das Dokument falsch ist.

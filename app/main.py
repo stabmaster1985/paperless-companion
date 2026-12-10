@@ -25,7 +25,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app import activity, appsettings, backups, bulk, reserves, cancellations, dunning, localdata, recurring, cases, mqtt, reimbursements, series, help as helptexts, identifiers, learning, paperless_rules, receipts, rules as rule_proposals, rules_create, seriesdocs, notices, deadlines, events, fields, highlight, ics, metadata, notify, payments, pipeline, reminders, retention, selection, tax
 from app.config import Settings, get_settings
-from app.db import get_session, init_db, session_scope
+from app.db import get_session, init_db, release, session_scope
 from app.models import Case, CaseDocument, CaseEntry, Contract, Document, Invoice, KeyValue, PaymentMatch, ReceiptCheck, RuleProposal, RetentionLog, RetentionRule, Warranty
 from app.firefly import FireflyError, Transaction
 from app.paperless import PaperlessClient, PaperlessError
@@ -2937,6 +2937,27 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
                 if arg in (p.match_terms or []):
                     p.match_terms = [t for t in p.match_terms if t != arg]
             msg = f"„{identifiers.term_label(arg)}“ ist als eigenes Merkmal markiert und wird bei keiner Regel mehr verwendet"
+        elif op == "add" and (proposal.trigger or "") == "content":
+            value = " ".join(str(form.get("new_term") or "").split())
+            if len(value) < 4:
+                msg = "Bitte mindestens 4 Zeichen eingeben (z.B. Firmenname, Vertragsnummer, IBAN)"
+            else:
+                term = identifiers.classify(value)
+                rule_proposals.update(proposal, list(proposal.tags or []), proposal.document_type,
+                                      [*(proposal.match_terms or []), term])
+                if term.startswith("text:"):
+                    identifiers.add_phrase(session, term[5:])
+                release(session)  # Paperless-Suche ohne gehaltene Schreibsperre
+                paperless = make_paperless(settings, timeout=60)
+                try:
+                    found = identifiers.mark_found(session, paperless.search_ids(f'"{value}"'), term)
+                    msg = (f"{identifiers.term_label(term)} als weiteres Merkmal ergänzt (oder-verknüpft) – in {found} "
+                           f"Dokument{'en' if found != 1 else ''} gefunden")
+                except PaperlessError as exc:
+                    msg = (f"{identifiers.term_label(term)} ergänzt – die Suche in Paperless ging nicht ({exc}); "
+                           "neue Dokumente werden trotzdem geprüft")
+                finally:
+                    paperless.close()
         elif op == "corr" and arg.isdigit():
             doc = session.get(Document, int(arg))
             name = str(form.get(f"corr_{arg}") or "").strip()

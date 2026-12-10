@@ -18,7 +18,8 @@ from app.extraction.rules import IBAN_LENGTHS, IBAN_RE, valid_iban
 from app.models import Document
 from app.paperless import PaperlessClient
 
-KINDS = {"iban": "IBAN", "vat": "USt-IdNr.", "domain": "Domain", "number": "Kunden-/Vertragsnr."}
+KINDS = {"iban": "IBAN", "vat": "USt-IdNr.", "domain": "Domain", "number": "Kunden-/Vertragsnr.", "text": "Text"}
+PHRASES_KEY = "rule_phrases"  # von dir an Regeln ergänzte Texte (Firmenname, Vertragsnr. …) – werden mit gelesen
 VAT_RE = re.compile(r"\b(DE\s?\d{3}\s?\d{3}\s?\d{3}|AT\s?U\d{8}|ATU\d{8})\b")
 DOMAIN_RE = re.compile(r"(?:https?://|www\.|@)([a-z0-9][a-z0-9\-]{1,62}(?:\.[a-z0-9\-]{2,62})*\.(?:de|com|eu|net|org|at|ch|info|biz))\b",
                        re.IGNORECASE)
@@ -31,8 +32,13 @@ COMMON_DOMAINS = {"paypal.com", "paypal.de", "gmail.com", "gmx.de", "gmx.net", "
                   "facebook.com", "instagram.com", "twitter.com", "youtube.com", "linkedin.com", "xing.com"}
 
 
-def extract(text: str) -> dict[str, list[str]]:
-    """Kennzeichen aus dem OCR-Text (normalisiert, ohne Leerzeichen, Domains klein)."""
+def _squash(text: str) -> str:
+    return " ".join((text or "").lower().split())
+
+
+def extract(text: str, phrases: list[str] | None = None) -> dict[str, list[str]]:
+    """Kennzeichen aus dem OCR-Text (normalisiert, ohne Leerzeichen, Domains klein) – dazu die von dir an Regeln
+    ergänzten Texte, wenn sie im Dokument vorkommen (Groß-/Kleinschreibung und Zeilenumbrüche egal)."""
     upper = (text or "").upper()
     found: dict[str, set[str]] = {k: set() for k in KINDS}
     for m in IBAN_RE.finditer(upper):
@@ -53,7 +59,61 @@ def extract(text: str) -> dict[str, list[str]]:
         value = m.group(1).strip("-/")
         if re.search(r"\d", value) and len(re.sub(r"\D", "", value)) >= 4:
             found["number"].add(value.upper())
+    if phrases:
+        squashed = _squash(text)
+        found["text"].update(p for p in phrases if p and _squash(p) in squashed)
     return {k: sorted(v) for k, v in found.items() if v}
+
+
+def phrases(session: Session) -> list[str]:
+    import json
+
+    from app.models import KeyValue
+
+    item = session.get(KeyValue, PHRASES_KEY)
+    return json.loads(item.value) if item else []
+
+
+def add_phrase(session: Session, phrase: str) -> None:
+    import json
+
+    from app.models import KeyValue
+
+    current = phrases(session)
+    if phrase not in current:
+        current.append(phrase)
+    item = session.get(KeyValue, PHRASES_KEY)
+    if item:
+        item.value = json.dumps(current, ensure_ascii=False)
+    else:
+        session.add(KeyValue(key=PHRASES_KEY, value=json.dumps(current, ensure_ascii=False)))
+
+
+def classify(value: str) -> str:
+    """Von dir eingegebenes Merkmal einordnen: IBAN, USt-IdNr. oder Domain, sonst „Text“ (Wort/Satz im Dokument)."""
+    raw = " ".join(value.split())
+    compact = raw.replace(" ", "").upper()
+    if valid_iban(compact):
+        return f"iban:{compact}"
+    if VAT_RE.fullmatch(raw.upper()) or VAT_RE.fullmatch(compact):
+        return f"vat:{compact}"
+    domain = raw.lower().removeprefix("https://").removeprefix("http://").removeprefix("www.").strip("/")
+    if re.fullmatch(r"[a-z0-9][a-z0-9\-]*(\.[a-z0-9\-]+)*\.(de|com|eu|net|org|at|ch|info|biz)", domain):
+        return f"domain:{domain}"
+    return f"text:{raw}"
+
+
+def mark_found(session: Session, doc_ids: list[int], term: str) -> int:
+    """Merkmal bei Dokumenten eintragen, die es laut Paperless-Volltextsuche enthalten. Gibt die Anzahl zurück."""
+    kind, _, value = term.partition(":")
+    count = 0
+    for doc in session.scalars(select(Document).where(Document.id.in_(doc_ids or [-1]))):
+        idents = {k: list(v) for k, v in (doc.identifiers or {}).items()}
+        if value not in idents.get(kind, []):
+            idents[kind] = sorted({*idents.get(kind, []), value})
+            doc.identifiers = idents
+        count += 1
+    return count
 
 
 OWN_KEY = "own_identifiers"  # von dir als „eigen“ markiert
@@ -87,8 +147,8 @@ def set_own_terms(session: Session, key: str, terms: set[str] | list[str]) -> No
         session.add(KeyValue(key=key, value=value))
 
 
-def store(doc: Document, text: str) -> None:
-    doc.identifiers = extract(text)
+def store(doc: Document, text: str, phrases: list[str] | None = None) -> None:
+    doc.identifiers = extract(text, phrases)
     doc.identifiers_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
 
@@ -107,9 +167,10 @@ def scan(session: Session, paperless: PaperlessClient, limit: int = 20) -> int:
     count = 0
     from app.db import release
 
+    own_phrases = phrases(session)
     for doc in pending(session, limit):
         release(session)  # Paperless-Abruf ohne gehaltene Schreibsperre
-        store(doc, paperless.get_document(doc.id).get("content") or "")
+        store(doc, paperless.get_document(doc.id).get("content") or "", own_phrases)
         count += 1
     return count
 
@@ -128,9 +189,11 @@ def regex_for(kind: str, value: str) -> str:
         return r"\s?".join(re.escape(value[i:i + 4]) for i in range(0, len(value), 4))
     if kind == "vat":
         return r"\s?".join(re.escape(c) for c in value)
+    if kind == "text":
+        return r"\s+".join(re.escape(w) for w in value.split())
     return re.escape(value)
 
 
 def term_label(term: str) -> str:
     kind, _, value = term.partition(":")
-    return f"{KINDS.get(kind, kind)} {value}"
+    return f"Text „{value}“" if kind == "text" else f"{KINDS.get(kind, kind)} {value}"

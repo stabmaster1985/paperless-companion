@@ -525,7 +525,7 @@ def process_document(
     from app import identifiers  # lokal, um Importzyklen zu vermeiden
 
     try:
-        identifiers.store(doc, text)  # Textmerkmale für Korrespondenten-Regeln, ohne Zusatzaufwand
+        identifiers.store(doc, text, identifiers.phrases(session))  # Textmerkmale für Korrespondenten-Regeln
     except Exception as exc:  # noqa: BLE001 – ein Zusatz darf die eigentliche Analyse nie abbrechen
         log.warning("Textmerkmale von Dokument %s nicht gelesen: %s", doc.id, exc)
 

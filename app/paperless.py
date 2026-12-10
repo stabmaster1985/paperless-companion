@@ -107,6 +107,15 @@ class PaperlessClient:
             params["created__date__lte"] = end.isoformat()
         return list(self._get("/api/documents/", **params).get("results", []))[:limit]
 
+    def search_ids(self, query: str, limit: int = 3000) -> list[int]:
+        """IDs aller Treffer der Volltextsuche (nur lesend) – z.B. für einen an einer Regel ergänzten Text."""
+        ids = []
+        for item in self._paginate("/api/documents/", query=query, fields="id", page_size=100):
+            ids.append(item["id"])
+            if len(ids) >= limit:
+                break
+        return ids
+
     def all_documents_metadata(self) -> tuple[int, Iterator[dict]]:
         """Alle Dokumente ohne Inhalt (für den Archiv-Index). Liefert (Anzahl, Iterator)."""
         params = {

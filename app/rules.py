@@ -79,7 +79,7 @@ def archive(session: Session) -> list[dict]:
         title = (accepted or {}).get("title", {}).get("value", title)
         terms = {f"{kind}:{value}" for kind, values in (idents or {}).items() for value in values}
         result.append({"id": doc_id, "title": title or "", "tags": tags, "correspondent": corr, "document_type": doctype,
-                       "terms": terms, "scanned": scanned is not None})
+                       "terms": terms, "scanned": scanned is not None or bool(terms)})
     return result
 
 
@@ -170,6 +170,8 @@ def compute_text(docs: list[dict], own: set[str] = frozenset()) -> dict[str, dic
     owners: dict[str, Counter] = {}  # Merkmal -> Korrespondenten (None = ohne)
     for d in scanned:
         for term in d["terms"] - own:
+            if term.startswith("text:"):
+                continue  # von dir ergänzte Texte bleiben an der Regel, an der du sie eingetragen hast
             owners.setdefault(term, Counter())[d["correspondent"]] += 1
     per_corr: dict[str, list[dict]] = {}
     for d in scanned:

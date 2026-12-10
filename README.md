@@ -73,7 +73,10 @@ IBAN, Domain oder Kundennummer erkennen. Mit Auswirkung auf dein Archiv, bevor d
 
 Bei jedem Dokument stehen die passenden Aktionen direkt in der Zeile: „✓ passt so – ausblenden“ (nur im Companion,
 unter „Ausgeblendet“ wieder einblenden), bei Text-Regeln je Merkmal „aus Regel entfernen“ bzw. „gehört mir“ und
-„anderer Korrespondent“ zum Vormerken.
+„anderer Korrespondent“ zum Vormerken. Bei Text-Regeln stehen oben die Merkmale (eines genügt – oder-verknüpft) mit
+„✕“ zum Entfernen und **„Merkmal ergänzen“**: ein Text (Firmenname, Vertragsnummer …), eine IBAN, USt-IdNr. oder
+Domain. Die App sucht es per Paperless-Volltextsuche in allen Dokumenten (nur lesend), prüft neue Dokumente beim
+Einlesen und nimmt es in das Muster für Paperless auf.
 
 ![Aktionen an Dokumenten einer Regel](docs/screenshots/regel-dokument-aktionen.png)
 
