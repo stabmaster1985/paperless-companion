@@ -809,7 +809,8 @@ Aufbau:
 | `app/version.py`, `app/gitinfo.py` | Version und Update-Prüfung |
 | `n8n/paperless-companion-update.json` | n8n-Workflow für Updates per SSH |
 | `app/worker.py` | Hintergrund-Thread (Abgleich, Warteschlange, Index, Zahlungen, Erinnerungen) |
-| `app/main.py` | Weboberfläche und API |
+| `app/main.py` | App-Aufbau: Start, Anmeldung, Übersicht, gemeinsame Helfer für die Seiten |
+| `app/routes/*.py` | Seiten und Aktionen nach Bereichen: `documents`, `invoices`, `contracts`, `receipts`, `paperless` (Für Paperless, Regeln, Serien), `system` (Einstellungen, Aufbewahrung, Kalender, Schnittstellen) |
 
 Die Daten liegen in einer SQLite-Datei unter `DATA_DIR`. Zum Sichern genügt dieses
 Verzeichnis.
