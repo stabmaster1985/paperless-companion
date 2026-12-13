@@ -99,6 +99,22 @@ def test_due_payments(client):
     assert short == {"Druckerei", "Stadtwerke"}
 
 
+def test_due_payments_without_due_date(client):
+    """`ohne_datum=1`: offene Rechnungen ohne Fälligkeit mit `faellig: null` am Ende – ohne den Parameter nicht."""
+    with session_scope() as s:
+        doc_invoice(s, 811, "Bald", issuer="Bäckerei", amount=10.0, due_date=TODAY + timedelta(days=2))
+        doc_invoice(s, 812, "Ohne Datum", issuer="Schreinerei", amount=210.0)
+        s.add(Invoice(document_id=None, issuer="Nachbar", amount=40.0, status="open"))
+    plain = client.get("/api/faellig?token=geheim").json()["posten"]
+    assert "Bäckerei" in {p["titel"] for p in plain} and all(p["faellig"] for p in plain)
+    posten = client.get("/api/faellig?token=geheim&ohne_datum=1").json()["posten"]
+    assert posten[:len(plain)] == plain  # Datierte unverändert vorn
+    undated = {p["titel"]: p for p in posten if p["faellig"] is None}
+    assert set(undated) == {"Schreinerei", "Nachbar"} and all(not p["ueberfaellig"] for p in undated.values())
+    assert all(set(p) == FIELDS for p in posten) and undated["Nachbar"]["ohne_dokument"] is True
+    assert [p["faellig"] for p in posten[-2:]] == [None, None]
+
+
 def test_invoice_without_document(client, settings):
     """Anlegen, in Liste/Übersicht/Kalender, Zahlungsabgleich, Teilzahlung, bezahlt von Hand, löschen."""
     r = client.post("/invoices/new", data={"issuer": "Malerbetrieb Muster", "amount": "480,00",

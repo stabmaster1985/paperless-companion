@@ -192,9 +192,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
     def reminder_of(doc: Document) -> dict | None:
         """Zu welcher Rechnung gehört dieses Dokument als Mahnung?"""
         with session_scope() as s:
-            inv_doc_id = dunning.attached(s).get(doc.id)
-            target = s.get(Document, inv_doc_id) if inv_doc_id else None
-            return {"id": target.id, "title": target.invoice.issuer or target.title} if target else None
+            inv = dunning.attached(s).get(doc.id)
+            return {"url": inv.url, "title": inv.issuer or inv.title} if inv else None
 
     templates.env.globals["reminder_of"] = reminder_of
     templates.env.globals["refund_docs_of"] = refund_docs_of
@@ -610,6 +609,11 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
                     doc = session.get(Document, int(parts[1]))
                     if doc is not None and doc.invoice is not None and doc.invoice.refund_suggestion:
                         payments.accept_refund_suggestion(doc)
+                        done["rf"] += 1
+                elif parts[0] == "rfi":  # Rechnung ohne Dokument
+                    inv = session.get(Invoice, int(parts[1]))
+                    if inv is not None and inv.refund_suggestion:
+                        payments.accept_refund_suggestion(inv)
                         done["rf"] += 1
                 elif parts[0] == "cancel":
                     doc, contract = session.get(Document, int(parts[1])), session.get(Contract, int(parts[2]))
@@ -1429,7 +1433,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             back_url="/invoices?" + urlencode([(k, v) for k, v in request.query_params.multi_items() if k != "msg"]),
             with_parts=with_parts, reminders=reminders,
             refund_hits=refund_hits,
-            invoice_choices=sorted(session.scalars(select(Invoice).where(Invoice.document_id.is_not(None))),  # für Mahnungen
+            invoice_choices=sorted(session.scalars(select(Invoice)),  # für Mahnungen (auch ohne Dokument)
                                    key=lambda i: (i.status != "open", i.title.lower(), i.due_date or date.max)),
             matches=payments.suggestions(session), msg=msg, SOURCE_LABELS=pipeline.SOURCE_LABELS,
             firefly_enabled=settings.firefly_enabled,
@@ -1591,6 +1595,38 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             msg = "Buchung " + payments.assign_to_invoice(session, inv, tx, partial=form.get("partial") == "1")
         receipts.sync_payments(session)
         return RedirectResponse(f"{inv.url}?msg={quote(msg)}", status_code=303)
+
+    @app.post("/invoices/{invoice_id}/refund")
+    async def invoice_refund(request: Request, invoice_id: int, session: Session = Depends(get_session)):
+        """Rückerstattung an einer Rechnung (auch ohne Dokument): Vorschlag übernehmen/verwerfen, von Hand eintragen, entfernen."""
+        inv = session.get(Invoice, invoice_id)
+        if inv is None:
+            raise HTTPException(404)
+        form = await request.form()
+        action = str(form.get("action") or "")
+        if action == "accept-suggestion" and inv.refund_suggestion:
+            msg = "Gefundene Rückerstattung übernommen – " + payments.accept_refund_suggestion(inv)
+        elif action == "reject-suggestion":
+            payments.reject_refund_suggestion(inv)
+            msg = "Vorschlag verworfen – dieser Geldeingang wird nicht wieder vorgeschlagen"
+        elif action == "clear":
+            payments.clear_refund(inv)
+            msg = "Rückerstattung entfernt"
+        elif action == "manual":
+            try:
+                amount = pipeline.coerce("float", str(form.get("amount") or ""))
+                day = pipeline.coerce("date", str(form.get("date") or ""))
+            except ValueError:
+                amount = day = None
+            if not amount or day is None:
+                msg = "Bitte Betrag und Datum der Rückerstattung angeben"
+            else:
+                result = payments.set_refund(inv, amount, day)
+                msg = f"Rückerstattung {amount:.2f} € vom {day:%d.%m.%Y} gespeichert – {result}".replace(".", ",", 1)
+        else:
+            msg = "Unbekannte Aktion"
+        target = safe_back(str(form.get("back") or ""), inv.url)
+        return RedirectResponse(f"{target}{'&' if '?' in target else '?'}msg={quote(msg)}#refund", status_code=303)
 
     @app.get("/recurring", response_class=HTMLResponse)
     def recurring_page(request: Request, msg: str = "", session: Session = Depends(get_session)):
@@ -1995,13 +2031,16 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             dunning.dismiss(doc)
             return RedirectResponse(f"/invoices?msg={quote('Ausgeblendet')}#mahnungen", status_code=303)
         wanted = invoice_id.strip().lstrip("#") or invoice_doc  # Paperless-ID hat Vorrang vor der Auswahl
-        if wanted.isdigit() and (problem := ensure_indexed(session, int(wanted))):
-            return RedirectResponse(f"/invoices?msg={quote(problem)}#mahnungen", status_code=303)
-        target = session.get(Document, int(wanted)) if wanted.isdigit() else None
+        if wanted.startswith("inv:") and wanted[4:].isdigit():
+            target = session.get(Invoice, int(wanted[4:]))  # Rechnung ohne Dokument
+        else:
+            if wanted.isdigit() and (problem := ensure_indexed(session, int(wanted))):
+                return RedirectResponse(f"/invoices?msg={quote(problem)}#mahnungen", status_code=303)
+            target = session.get(Document, int(wanted)) if wanted.isdigit() else None
         if target is None:
             return RedirectResponse(f"/invoices?msg={quote('Bitte die Rechnung auswählen oder ihre Paperless-ID eingeben')}#mahnungen",
                                     status_code=303)
-        if target.invoice is None:
+        if isinstance(target, Document) and target.invoice is None:
             msg = (f"#{target.id} „{target.title}“ ist im Companion (noch) keine Rechnung – bitte erst öffnen, bei „Art“ "
                    "Rechnung wählen und bestätigen")
             return RedirectResponse(f"/invoices?msg={quote(msg)}#mahnungen", status_code=303)
@@ -2012,7 +2051,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             return RedirectResponse(f"/invoices?msg={quote('Datum oder Gebühr ungültig')}#mahnungen", status_code=303)
         notes = dunning.apply(session, doc, target, day_d, due_d, fee_v, take_due=bool(take_due), link=bool(link),
                               settings=settings, today=today())
-        msg = f"Mahnung der Rechnung „{target.invoice.issuer or target.title}“ zugeordnet" + (f" – {notes}" if notes else "")
+        inv = target if isinstance(target, Invoice) else target.invoice
+        msg = f"Mahnung der Rechnung „{inv.issuer or inv.title}“ zugeordnet" + (f" – {notes}" if notes else "")
         return RedirectResponse(f"/invoices?msg={quote(msg)}", status_code=303)
 
     @app.post("/payments/run")
@@ -3563,15 +3603,18 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         return None
 
     @app.get("/api/faellig")
-    def api_due(request: Request, tage: int = 60, token: str = "", session: Session = Depends(get_session)):
-        """Anstehende Zahlungen als JSON (nur lesend) – z.B. für das Firefly Dashboard."""
+    def api_due(request: Request, tage: int = 60, token: str = "", ohne_datum: str = "",
+                session: Session = Depends(get_session)):
+        """Anstehende Zahlungen als JSON (nur lesend) – z.B. für das Firefly Dashboard.
+        `ohne_datum=1`: auch offene Rechnungen ohne Fälligkeit (mit `faellig: null`)."""
         from fastapi.responses import JSONResponse
 
         from app import api
 
         if denied := api_denied(request, token):
             return denied
-        return JSONResponse(api.due_payload(session, today(), tage, settings.timezone),
+        undated = ohne_datum.strip().lower() in ("1", "true", "ja", "yes")
+        return JSONResponse(api.due_payload(session, today(), tage, settings.timezone, undated),
                             headers={"Cache-Control": "no-store"})
 
     @app.get("/api/vertraege")

@@ -79,5 +79,5 @@ def refund_items(session: Session) -> list[dict]:
     for inv in session.scalars(select(Invoice).where(Invoice.refund_suggestion.is_not(None))):
         r = inv.refund_suggestion
         sure = "gleicher Betrag" in r["reasons"] and (r.get("score") or 0) >= 110
-        items.append({"key": f"rf:{inv.document_id}", "sure": sure, "doc": inv.document, "inv": inv, "r": r})
+        items.append({"key": f"rf:{inv.document_id}" if inv.document_id else f"rfi:{inv.id}", "sure": sure, "doc": inv.document, "inv": inv, "r": r})
     return items

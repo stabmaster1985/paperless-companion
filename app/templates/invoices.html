@@ -41,15 +41,15 @@
     <tbody>
     {% for i in refund_hits %}{% set r = i.refund_suggestion %}
       <tr>
-        <td><a href="/documents/{{ i.document_id }}#refund">{{ i.issuer or i.document.title }}</a> {{ doclink(i.document_id) }}<br>
+        <td><a href="{{ i.url }}#refund">{{ i.title }}</a>{% if i.document_id %} {{ doclink(i.document_id) }}{% else %} <span class="tag">ohne Dokument</span>{% endif %}<br>
           <small>{{ i.amount|eur }}{% if i.paid_on %} · bezahlt {{ i.paid_on|d }}{% endif %}</small></td>
         <td>{{ r.date[8:10] }}.{{ r.date[5:7] }}.{{ r.date[:4] }} · {{ r.amount|eur }}<br>
           <small class="muted">{{ r.counterparty }}{% if r.description %} – {{ r.description }}{% endif %}</small>{{ txlinks(r.group_id, r.date) }}</td>
         <td class="hide-sm"><span class="badge">{{ r.reasons }}</span></td>
         <td class="nowrap">
-          <form method="post" action="/documents/{{ i.document_id }}/refund" class="inline"><input type="hidden" name="action" value="accept-suggestion">
+          <form method="post" action="/invoices/{{ i.id }}/refund" class="inline"><input type="hidden" name="action" value="accept-suggestion">
             <input type="hidden" name="back" value="/invoices"><button class="small primary" title="Geldeingang als Rückerstattung zur Rechnung eintragen">Als Rückerstattung</button></form>
-          <form method="post" action="/documents/{{ i.document_id }}/refund" class="inline"><input type="hidden" name="action" value="reject-suggestion">
+          <form method="post" action="/invoices/{{ i.id }}/refund" class="inline"><input type="hidden" name="action" value="reject-suggestion">
             <input type="hidden" name="back" value="/invoices"><button class="small link" title="Vorschlag verwerfen – wird für diese Rechnung nicht mehr vorgeschlagen">passt nicht</button></form>
         </td>
       </tr>
@@ -72,7 +72,7 @@
     <div class="grid">
       <label class="field"><span>Rechnung</span>
         <select name="invoice_doc"><option value="">– bitte wählen –</option>
-          {% for i in invoice_choices %}<option value="{{ i.document_id }}" {{ 'selected' if item.invoice_doc and item.invoice_doc.id == i.document_id }}>{{ i.issuer or i.document.title }} · {{ i.amount|eur }}{% if i.invoice_number %} · Nr. {{ i.invoice_number }}{% endif %}{% if i.status == 'paid' %} · bezahlt{% elif i.due_date %} · fällig {{ i.due_date|d }}{% endif %} · #{{ i.document_id }}</option>{% endfor %}
+          {% for i in invoice_choices %}<option value="{{ i.document_id if i.document_id else 'inv:' ~ i.id }}" {{ 'selected' if item.invoice_doc and i.document_id and item.invoice_doc.id == i.document_id }}>{{ i.issuer or i.title }} · {{ i.amount|eur }}{% if i.invoice_number %} · Nr. {{ i.invoice_number }}{% endif %}{% if i.status == 'paid' %} · bezahlt{% elif i.due_date %} · fällig {{ i.due_date|d }}{% endif %} · {{ '#' ~ i.document_id if i.document_id else 'ohne Dokument' }}</option>{% endfor %}
         </select></label>
       <label class="field"><span>oder Paperless-ID</span><input name="invoice_id" inputmode="numeric" placeholder="z.B. 1234"
         title="Die Zahl am Ende der Paperless-Adresse der Rechnung – hat Vorrang vor der Auswahl"></label>

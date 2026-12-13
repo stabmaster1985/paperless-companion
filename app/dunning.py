@@ -90,12 +90,12 @@ def _date(value) -> date | None:
         return None
 
 
-def attached(session: Session) -> dict[int, int]:
-    """Mahnungs-Dokument -> Rechnungs-Dokument (schon zugeordnet)."""
+def attached(session: Session) -> dict[int, Invoice]:
+    """Mahnungs-Dokument -> Rechnung (schon zugeordnet; auch Rechnungen ohne Dokument)."""
     result = {}
     for inv in session.scalars(select(Invoice).where(Invoice.reminders.is_not(None))):
         for r in inv.reminders or []:
-            result[r["doc"]] = inv.document_id
+            result[r["doc"]] = inv
     return result
 
 
@@ -122,12 +122,16 @@ def pending(session: Session) -> list[dict]:
     return items
 
 
-def apply(session: Session, doc: Document, invoice_doc: Document, day: date | None, due: date | None, fee: float | None,
+def apply(session: Session, doc: Document, target: Document | Invoice, day: date | None, due: date | None, fee: float | None,
           take_due: bool = True, link: bool = False, settings=None, today: date | None = None) -> str:
-    """Mahnung an die Rechnung hängen. Neue Frist auf Wunsch als Fälligkeit, „gehört zu“ auf Wunsch vormerken."""
+    """Mahnung an die Rechnung hängen. Neue Frist auf Wunsch als Fälligkeit, „gehört zu“ auf Wunsch vormerken.
+
+    `target` ist das Rechnungs-Dokument oder direkt die Rechnung (auch eine Rechnung ohne Dokument –
+    dann gibt es nichts für Paperless vorzumerken)."""
     from app import pipeline
 
-    inv = invoice_doc.invoice
+    inv = target if isinstance(target, Invoice) else target.invoice
+    invoice_doc = inv.document
     entries = [r for r in (inv.reminders or []) if r.get("doc") != doc.id]
     entries.append({"doc": doc.id, "date": (day or doc.created or date.today()).isoformat(),
                     "due": due.isoformat() if due else None, "fee": fee})
@@ -135,13 +139,14 @@ def apply(session: Session, doc: Document, invoice_doc: Document, day: date | No
     notes = []
     if take_due and due and inv.status == "open" and (inv.due_date is None or due > inv.due_date):
         inv.due_date = due
-        pipeline.set_source(invoice_doc, "due_date", "manual", confirmed=True)
-        invoice_doc.writeback_pending = True
+        if invoice_doc is not None:
+            pipeline.set_source(invoice_doc, "due_date", "manual", confirmed=True)
+            invoice_doc.writeback_pending = True
         notes.append(f"neue Frist {due:%d.%m.%Y}")
     if doc.review_state == "pending" and doc.kind == "invoice":
         doc.kind, doc.kind_source, doc.review_state = "other", "manual", "none"  # war fälschlich als Rechnung erkannt
         doc.invoice = None
-    if link and settings is not None:
+    if link and settings is not None and invoice_doc is not None:
         current = set(pipeline.link_target(doc))
         if invoice_doc.id not in current:
             pipeline.propose(doc, "related", sorted(current | {invoice_doc.id}))

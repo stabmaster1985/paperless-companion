@@ -86,5 +86,43 @@
   {% endif %}
   {% endif %}
 </section>
+
+{% if inv.reminders %}
+<section class="card" id="mahnungen">
+  <h2>{{ inv.reminders|length }}× gemahnt</h2>
+  <ul class="plain">
+    {% for r in inv.reminders %}<li><a href="/documents/{{ r.doc }}">Mahnung vom {{ r.date[8:10] }}.{{ r.date[5:7] }}.{{ r.date[:4] }}</a>{% if r.due %} · Frist {{ r.due[8:10] }}.{{ r.due[5:7] }}.{{ r.due[:4] }}{% endif %}{% if r.fee %} · Gebühr {{ r.fee|eur }}{% endif %}</li>{% endfor %}
+  </ul>
+  {% if inv.status == 'paid' %}<p class="muted"><small>Rechnung ist bezahlt{% if inv.paid_on %} am {{ inv.paid_on|d }}{% endif %} – hat sich die Zahlung mit der Mahnung überschnitten?</small></p>{% endif %}
+</section>
+{% endif %}
+
+<details class="card refund-box" id="refund" {{ 'open' if inv.refund_amount or inv.refund_suggestion }}>
+  <summary>{% if inv.refund_amount %}Rückerstattung: {{ inv.refund_amount|eur }} am {{ inv.refunded_on|d }}{% if inv.amount and inv.refund_amount < inv.amount %} · kostet dich noch {{ inv.net_amount|eur }}{% else %} · vollständig erstattet{% endif %}
+    {% elif inv.refund_suggestion %}Mögliche Rückerstattung gefunden – bitte prüfen
+    {% else %}Geld zurückbekommen? Rückerstattung eintragen{% endif %}</summary>
+  {% if inv.refund_amount %}
+  <div>{{ 'Aus Firefly' if inv.refund_tx_id else 'Von dir eingetragen' }}{% if inv.refund_tx_id %}:{{ txlinks(inv.refund_tx_group_id, inv.refunded_on) }}{% endif %}
+    <form method="post" action="/invoices/{{ inv.id }}/refund" class="inline"><input type="hidden" name="action" value="clear">
+      <button class="small link" title="Rückerstattung von der Rechnung entfernen">entfernen</button></form></div>
+  {% endif %}
+  {% if inv.refund_suggestion %}{% set r = inv.refund_suggestion %}
+  <div class="notice ok"><strong>Gefunden:</strong> Geldeingang am {{ r.date[8:10] }}.{{ r.date[5:7] }}.{{ r.date[:4] }} · {{ r.amount|eur }}
+    von {{ r.counterparty }}{% if r.description %} – „{{ r.description }}“{% endif %} {{ txlinks(r.group_id, r.date) }}
+    <small class="muted">({{ r.reasons }})</small>
+    <form method="post" action="/invoices/{{ inv.id }}/refund" class="inline"><input type="hidden" name="action" value="accept-suggestion">
+      <button class="small primary" title="Geldeingang als Rückerstattung eintragen – die Rechnung bleibt bezahlt">Als Rückerstattung übernehmen</button></form>
+    <form method="post" action="/invoices/{{ inv.id }}/refund" class="inline"><input type="hidden" name="action" value="reject-suggestion">
+      <button class="small link" title="Vorschlag verwerfen – dieser Geldeingang wird für diese Rechnung nicht mehr vorgeschlagen">passt nicht</button></form></div>
+  {% endif %}
+  <p class="muted"><small>Für Rücksendungen, Gutschriften oder Stornos: die Rechnung bleibt bezahlt, als Kosten zählt nur der Rest.
+    Passende Geldeingänge vom Empfänger schlägt der Zahlungsabgleich von selbst vor.</small></p>
+  <form method="post" action="/invoices/{{ inv.id }}/refund" class="filters">
+    <input type="hidden" name="action" value="manual">
+    <label>Betrag (€) <input name="amount" inputmode="decimal" size="8" value="{{ ('%.2f'|format(inv.refund_amount)).replace('.', ',') if inv.refund_amount }}" required></label>
+    <label>am <input type="date" name="date" value="{{ inv.refunded_on.isoformat() if inv.refunded_on else today.isoformat() }}" required></label>
+    <button class="small" title="Rückerstattung von Hand eintragen (z.B. bar zurückbekommen)">Eintragen</button>
+  </form>
+</details>
 {% endif %}
 {% endblock %}

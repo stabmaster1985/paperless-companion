@@ -89,3 +89,30 @@ def test_assign_reminder_by_paperless_id(settings, mock_api):
         assert "(noch) keine Rechnung" in r.text
         r = c.post("/reminders/804", data={"invoice_id": "800", "invoice_doc": ""})
         assert "zugeordnet" in r.text and "schon bezahlt" in r.text
+
+
+def test_assign_reminder_to_invoice_without_document(settings, mock_api):
+    """Mahnung an eine Rechnung ohne Dokument: Frist übernommen, nichts für Paperless vorgemerkt."""
+    app = create_app(settings, start_worker=False)
+    with TestClient(app) as c:
+        run_all(session_scope, settings)
+        with session_scope() as s:
+            inv = Invoice(document_id=None, issuer="Malerbetrieb Muster", amount=480.0, status="open",
+                          due_date=date(2026, 11, 1))
+            s.add(inv)
+            s.add(Document(id=805, title="Zahlungserinnerung Maler", tags=[], created=date(2026, 11, 5), kind="other",
+                           suggestions={"_reminder": {"invoice": None, "due": None, "fee": None, "date": "2026-11-05"}}))
+            s.flush()
+            inv_id = inv.id
+        page = c.get("/invoices").text
+        assert f'value="inv:{inv_id}"' in page and "Malerbetrieb Muster · 480,00 €" in page and "ohne Dokument</option>" in page
+        r = c.post("/reminders/805", data={"invoice_doc": f"inv:{inv_id}", "day": "2026-11-05", "due": "2026-11-20",
+                                            "fee": "2,50", "take_due": "1", "link": "1"})
+        assert "Mahnung der Rechnung „Malerbetrieb Muster“ zugeordnet" in r.text and "neue Frist 20.11.2026" in r.text
+        assert "gehört zu" not in r.text  # ohne Dokument gibt es nichts zu verknüpfen
+        with session_scope() as s:
+            inv = s.get(Invoice, inv_id)
+            assert inv.due_date == date(2026, 11, 20) and inv.reminders[0]["doc"] == 805
+            assert not s.get(Document, 805).proposed_fields
+        assert "1× gemahnt" in c.get(f"/invoices/{inv_id}").text
+        assert f'href="/invoices/{inv_id}"' in c.get("/documents/805").text

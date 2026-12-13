@@ -26,16 +26,18 @@ def _money(value: float | None) -> float | None:
     return round(float(value), 2) if value is not None else None
 
 
-def due_items(session: Session, today: date, days: int = 60) -> list[dict]:
-    """Anstehende Zahlungen bis heute + `days`, überfällige Rechnungen immer – sortiert nach Fälligkeit."""
+def due_items(session: Session, today: date, days: int = 60, undated: bool = False) -> list[dict]:
+    """Anstehende Zahlungen bis heute + `days`, überfällige Rechnungen immer – sortiert nach Fälligkeit.
+    Mit `undated` zusätzlich offene Rechnungen ohne Fälligkeit (`faellig: null`, am Ende der Liste)."""
     days = max(0, min(int(days), MAX_DAYS))
     until = today + timedelta(days=days)
     items: list[dict] = []
 
-    invoices = session.scalars(select(Invoice).where(Invoice.status == "open", Invoice.due_date.is_not(None))
-                               .options(selectinload(Invoice.document)))
-    for inv in invoices:
-        if inv.due_date > until:
+    query = select(Invoice).where(Invoice.status == "open")
+    if not undated:
+        query = query.where(Invoice.due_date.is_not(None))
+    for inv in session.scalars(query.options(selectinload(Invoice.document))):
+        if inv.due_date is not None and inv.due_date > until:
             continue
         doc = inv.document
         items.append({
@@ -44,8 +46,8 @@ def due_items(session: Session, today: date, days: int = 60) -> list[dict]:
             "titel": inv.title,
             "empfaenger": inv.issuer or (doc.correspondent if doc else None),
             "betrag": _money(inv.open_amount),
-            "faellig": inv.due_date.isoformat(),
-            "ueberfaellig": inv.due_date < today,
+            "faellig": inv.due_date.isoformat() if inv.due_date else None,
+            "ueberfaellig": bool(inv.due_date and inv.due_date < today),
             "zahlungsart": inv.payment_method if inv.payment_method in ("transfer", "debit", "other") else "other",
             "iban": _iban(inv.iban),
             "rechnungsnr": inv.invoice_number or None,
@@ -85,13 +87,13 @@ def due_items(session: Session, today: date, days: int = 60) -> list[dict]:
                 "link": f"/contracts/{c.id}",
             })
 
-    items.sort(key=lambda i: (i["faellig"], i["key"]))
+    items.sort(key=lambda i: (i["faellig"] is None, i["faellig"] or "", i["key"]))
     return items
 
 
-def due_payload(session: Session, today: date, days: int, timezone: str) -> dict:
+def due_payload(session: Session, today: date, days: int, timezone: str, undated: bool = False) -> dict:
     stand = datetime.now(ZoneInfo(timezone)).replace(microsecond=0).isoformat()
-    return {"version": VERSION, "stand": stand, "posten": due_items(session, today, days)}
+    return {"version": VERSION, "stand": stand, "posten": due_items(session, today, days, undated)}
 
 
 # --------------------------------------------------------------------------- Verträge, Abos, Zahlungspflichten

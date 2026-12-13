@@ -93,7 +93,9 @@ def build_invoices(session, settings: Settings, today: date) -> dict:
         "faellig": inv.due_date.isoformat() if inv.due_date else None,
         "ueberfaellig": bool(inv.due_date and inv.due_date < today),
         "doc_id": inv.document_id,
-        "url": _url(settings, inv.document_id) if inv.document_id else None,
+        "rechnung_id": inv.id,  # für „bezahlt“ auch bei Rechnungen ohne Dokument
+        "url": _url(settings, inv.document_id) if inv.document_id else (
+            f"{settings.public_url.rstrip('/')}{inv.url}" if settings.public_url else None),
     } for inv in items[:LIST_LIMIT]]}
 
 
@@ -177,11 +179,15 @@ def discovery_configs(settings: Settings, sw_version: str | None = None) -> list
 # --------------------------------------------------------------------------- Befehle aus Home Assistant
 
 
-def mark_paid(session, doc_id: int, today: date) -> bool:
-    """Rechnung als bezahlt markieren – wie „Bezahlt“ in der Oberfläche (Paperless erst nach deiner Zustimmung)."""
-    from app import pipeline
-
-    inv = session.scalar(select(Invoice).where(Invoice.document_id == doc_id))
+def mark_paid(session, doc_id: int | None, today: date, invoice_id: int | None = None) -> bool:
+    """Rechnung als bezahlt markieren – wie „Bezahlt“ in der Oberfläche (Paperless erst nach deiner Zustimmung).
+    Über die Dokument-ID oder (auch für Rechnungen ohne Dokument) über die Rechnungs-ID."""
+    if invoice_id is not None:
+        inv = session.get(Invoice, invoice_id)
+    elif doc_id is not None:
+        inv = session.scalar(select(Invoice).where(Invoice.document_id == doc_id))
+    else:
+        inv = None
     if inv is None:
         return False
     set_paid(inv, today)
@@ -318,16 +324,19 @@ class MqttBridge:
                     if self.on_sync:
                         self.on_sync()
                 elif topic == t["cmd_paid"]:
-                    doc_id = int(json.loads(payload or "{}").get("doc_id"))
-                    done = await asyncio.to_thread(self._mark_paid, doc_id)
-                    log.info("MQTT: Rechnung zu Dokument %s %s", doc_id, "als bezahlt markiert" if done else "nicht gefunden")
+                    data = json.loads(payload or "{}")
+                    doc_id = int(data["doc_id"]) if data.get("doc_id") not in (None, "") else None
+                    inv_id = int(data["rechnung_id"]) if data.get("rechnung_id") not in (None, "") and doc_id is None else None
+                    done = await asyncio.to_thread(self._mark_paid, doc_id, inv_id)
+                    what = f"Dokument {doc_id}" if doc_id is not None else f"Rechnung {inv_id}"
+                    log.info("MQTT: Rechnung zu %s %s", what, "als bezahlt markiert" if done else "nicht gefunden")
                     await self._publish_data(client, force=True)
             except Exception as exc:  # noqa: BLE001 - fehlerhafte Nachricht nur loggen
                 log.warning("MQTT: Nachricht auf %s nicht verarbeitet: %s", topic, exc)
 
-    def _mark_paid(self, doc_id: int) -> bool:
+    def _mark_paid(self, doc_id: int | None, invoice_id: int | None = None) -> bool:
         with session_scope() as session:
-            return mark_paid(session, doc_id, self.today())
+            return mark_paid(session, doc_id, self.today(), invoice_id)
 
     async def _publish_discovery(self, client) -> None:
         version = self.sw_version() if callable(self.sw_version) else self.sw_version

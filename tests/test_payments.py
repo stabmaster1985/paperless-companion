@@ -529,3 +529,32 @@ def test_partial_payment_and_refund_without_invoice_amount(client):
         assert "bisher bezahlt: 100,00 €" in msg and "keinen Betrag" in msg
         assert "noch keinen Betrag" in payments.set_refund(s.get(Document, 777), 20.0, date(2026, 10, 1))
     assert client.get("/documents/777").status_code == 200
+
+
+def test_refund_for_invoice_without_document(client):
+    """Rückerstattung auch bei Rechnung ohne Dokument: vorgeschlagen, übernommen, von Hand eingetragen."""
+    with session_scope() as s:
+        inv = Invoice(document_id=None, issuer="Online-Shop", amount=59.99, status="paid", paid_on=date(2026, 10, 1))
+        s.add(inv)
+        s.flush()
+        inv_id = inv.id
+    deposits = [Transaction(journal_id="d9", group_id="g9", date=date(2026, 10, 12), amount=59.99,
+                            counterparty="Online-Shop GmbH", iban=None, description="Erstattung", text="Erstattung")]
+    with session_scope() as s:
+        assert payments.suggest_refunds(s, deposits) == 1
+    assert "Mögliche Rückerstattungen (1)" in client.get("/invoices").text
+    assert f'value="rfi:{inv_id}"' in client.get("/bulk").text
+    assert "Mögliche Rückerstattung gefunden" in client.get(f"/invoices/{inv_id}").text
+    r = client.post(f"/invoices/{inv_id}/refund", data={"action": "accept-suggestion"})
+    assert "vollständig erstattet" in r.text
+    with session_scope() as s:
+        assert s.get(Invoice, inv_id).refund_tx_id == "d9"
+        assert payments.refund_transactions(s) == {"d9": None}
+    r = client.post(f"/invoices/{inv_id}/refund", data={"action": "manual", "amount": "20,00", "date": "2026-10-20"})
+    assert "teilweise erstattet" in r.text
+    with session_scope() as s:
+        inv = s.get(Invoice, inv_id)
+        assert inv.refund_amount == 20.0 and inv.refund_tx_id is None
+    client.post(f"/invoices/{inv_id}/refund", data={"action": "clear"})
+    with session_scope() as s:
+        assert s.get(Invoice, inv_id).refund_amount is None

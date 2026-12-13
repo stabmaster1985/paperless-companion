@@ -97,7 +97,9 @@ Bei Rechnungen mit Dokument wird der Status für Paperless nur vorgemerkt.
 Rechnung kommt erst noch): unter Rechnungen „+ Rechnung ohne Dokument“ mit Empfänger, Betrag, Fälligkeit, Zahlungsart,
 optional IBAN, Rechnungsnummer und Notiz. Sie verhält sich wie jede andere Rechnung – Liste, Übersicht, Erinnerungen,
 Kalender, Zahlungsabgleich mit Firefly (auch Teilzahlungen; Buchung auf der Detailseite selbst suchen), von Hand
-„bezahlt“ – steht aber nur im Companion, nichts geht nach Paperless. In der Liste filtert „ohne Dokument“ bzw.
+„bezahlt“, Rückerstattung (vorgeschlagen aus Firefly-Geldeingängen oder von Hand eingetragen), Mahnungen
+zuordnen (in der Auswahl unter „Mahnungen“ als „ohne Dokument“ markiert) und „bezahlt“ aus Home Assistant –
+steht aber nur im Companion, nichts geht nach Paperless. In der Liste filtert „ohne Dokument“ bzw.
 „mit Dokument“ zusätzlich zu den Reitern Offen/Bezahlt/Alle.
 
 ![Rechnung ohne Dokument](docs/screenshots/rechnung-ohne-dokument.png)
@@ -363,7 +365,9 @@ nicht. Antwort (sortiert nach `faellig`):
 
 `art`: `rechnung` | `nachzahlung` | `vorauszahlung`; `zahlungsart`: `transfer` | `debit` | `other`; `betrag`, `iban`,
 `rechnungsnr`, `empfaenger` sind `null`, wenn unbekannt; `link` ist ein Pfad im Companion; `key` bleibt über Aufrufe
-gleich (z.B. für „ausgeblendet“ im Dashboard).
+gleich (z.B. für „ausgeblendet“ im Dashboard). Mit `&ohne_datum=1` kommen zusätzlich offene Rechnungen ohne
+Fälligkeit mit, und zwar mit `"faellig": null` und `"ueberfaellig": false` am Ende der Liste (ohne den Parameter
+bleibt die Antwort wie bisher).
 
 **Verträge:** `GET /api/vertraege` (gleiches Token) liefert laufende Verträge, Abos und Zahlungspflichten aus Bescheiden –
 gekündigte, solange sie laut Kündigungsbestätigung noch laufen; beendete nicht. Verträge und Kündigungsfristen werden
@@ -725,7 +729,9 @@ Nächste Frist, Garantien laufen ab (30 Tage), Offene Erstattungen, Vorschläge 
 Binärsensor „Rechnung überfällig“ und der Knopf **„Jetzt abgleichen“** (`paperless_companion/cmd/sync`).
 
 **Als bezahlt markieren aus Home Assistant:** `paperless_companion/cmd/bezahlt` mit `{"doc_id": 1234}` markiert die
-Rechnung wie „Bezahlt“ in der App. Nach Paperless geht dabei – wie sonst auch – nichts ohne deine Zustimmung unter
+Rechnung wie „Bezahlt“ in der App. Rechnungen ohne Dokument haben keine `doc_id` – dafür steht in der Liste
+`rechnung_id`, also `{"rechnung_id": 17}` senden (geht für jede Rechnung; `url` führt dann zur Rechnung im Companion,
+wenn `PUBLIC_URL` gesetzt ist). Nach Paperless geht dabei – wie sonst auch – nichts ohne deine Zustimmung unter
 „Für Paperless“. Den Verbindungsstatus zeigt die Systemseite.
 
 ## Zuordnung der Dokumente

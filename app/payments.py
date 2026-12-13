@@ -462,13 +462,19 @@ def refund_defaults(doc: Document) -> dict:
             "q": (inv.issuer if inv else None) or doc.correspondent or ""}
 
 
-def set_refund(doc: Document, amount: float, day: date, tx: Transaction | None = None) -> str:
-    inv = doc.invoice
+def _invoice_of(owner: Document | Invoice) -> Invoice:
+    """Rückerstattungen gehen über das Rechnungs-Dokument oder direkt an die Rechnung (auch ohne Dokument)."""
+    return owner if isinstance(owner, Invoice) else owner.invoice
+
+
+def set_refund(owner: Document | Invoice, amount: float, day: date, tx: Transaction | None = None) -> str:
+    inv = _invoice_of(owner)
     inv.refund_amount, inv.refunded_on = round(amount, 2), day
     inv.refund_tx_id, inv.refund_tx_group_id = (tx.journal_id, tx.group_id) if tx else (None, None)
     from app import pipeline
 
-    pipeline.set_source(doc, ["refund_amount", "refunded_on"], "firefly" if tx else "manual", confirmed=True)
+    if inv.document is not None:
+        pipeline.set_source(inv.document, ["refund_amount", "refunded_on"], "firefly" if tx else "manual", confirmed=True)
     full = inv.amount is not None and inv.refund_amount >= inv.amount - 0.005
     if full:
         return "vollständig erstattet"
@@ -493,7 +499,6 @@ def suggest_refunds(session: Session, deposits: list[Transaction]) -> int:
         Invoice.refund_suggestion.is_not(None))) if inv.refund_suggestion}
     found = 0
     invoices = session.scalars(select(Invoice).where(Invoice.status == "paid", Invoice.amount.is_not(None),
-                                                     Invoice.document_id.is_not(None),  # Rückerstattung hängt am Dokument
                                                      Invoice.refund_amount.is_(None), Invoice.refund_suggestion.is_(None))
                                .options(selectinload(Invoice.document)))
     for inv in invoices:
@@ -530,23 +535,24 @@ def suggest_refunds(session: Session, deposits: list[Transaction]) -> int:
     return found
 
 
-def accept_refund_suggestion(doc: Document) -> str:
-    sug = doc.invoice.refund_suggestion or {}
+def accept_refund_suggestion(owner: Document | Invoice) -> str:
+    inv = _invoice_of(owner)
+    sug = inv.refund_suggestion or {}
     tx = Transaction(journal_id=sug["tx_id"], group_id=sug.get("group_id") or "", date=date.fromisoformat(sug["date"]),
                      amount=sug["amount"], counterparty=sug.get("counterparty") or "", iban=None, description="", text="")
-    doc.invoice.refund_suggestion = None
-    return set_refund(doc, tx.amount, tx.date, tx)
+    inv.refund_suggestion = None
+    return set_refund(inv, tx.amount, tx.date, tx)
 
 
-def reject_refund_suggestion(doc: Document) -> None:
-    inv = doc.invoice
+def reject_refund_suggestion(owner: Document | Invoice) -> None:
+    inv = _invoice_of(owner)
     if inv.refund_suggestion:
         inv.refund_rejected = [*(inv.refund_rejected or []), inv.refund_suggestion["tx_id"]]
     inv.refund_suggestion = None
 
 
-def clear_refund(doc: Document) -> None:
-    inv = doc.invoice
+def clear_refund(owner: Document | Invoice) -> None:
+    inv = _invoice_of(owner)
     inv.refund_amount = inv.refunded_on = inv.refund_tx_id = inv.refund_tx_group_id = inv.refund_doc_id = None
 
 
@@ -599,10 +605,10 @@ def set_refund_doc(session: Session, doc: Document, refund_doc: Document) -> str
     return f"„{refund_doc.title or refund_doc.id}“ als Gutschrift-Beleg zugeordnet"
 
 
-def refund_transactions(session: Session, exclude_doc: int | None = None) -> dict[str, int]:
-    """Geldeingänge, die schon als Rückerstattung einer Rechnung gelten (tx_id -> Dokument)."""
+def refund_transactions(session: Session, exclude_doc: int | None = None) -> dict[str, int | None]:
+    """Geldeingänge, die schon als Rückerstattung einer Rechnung gelten (tx_id -> Dokument, None bei Rechnung ohne Dokument)."""
     return {inv.refund_tx_id: inv.document_id for inv in session.scalars(select(Invoice).where(Invoice.refund_tx_id.is_not(None)))
-            if inv.document_id != exclude_doc}
+            if exclude_doc is None or inv.document_id != exclude_doc}
 
 
 def search(session: Session, doc: Document, client: FireflyClient, today: date, amount: float | None,

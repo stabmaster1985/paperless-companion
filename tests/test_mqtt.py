@@ -57,7 +57,7 @@ def test_state_uses_existing_logic(db, settings):
         assert [i["doc_id"] for i in invoices] == [2, 1]  # nach Fälligkeit, ohne Lastschrift/bezahlte
         assert invoices[0] == {"titel": "Handwerker", "korrespondent": "Maler Muster", "betrag": 323.8,
                                "faellig": "2026-10-30", "ueberfaellig": True, "doc_id": 2,
-                               "url": "http://192.168.0.114:8010/documents/2"}
+                               "rechnung_id": 2, "url": "http://192.168.0.114:8010/documents/2"}
         fristen = mqtt.build_deadlines(s, settings, TODAY)["fristen"]
         assert fristen[0]["titel"] == "Handyvertrag" and fristen[0]["art"] == "Kündigungsfrist"
         json.dumps(state)  # alles serialisierbar
@@ -203,3 +203,22 @@ def test_unreachable_broker_does_not_block_start(settings, mock_api):
             time.sleep(0.1)
         assert app.state.mqtt.last_error and not app.state.mqtt.connected
         assert c.get("/").status_code == 200  # App arbeitet normal weiter
+
+
+def test_paid_for_invoice_without_document(db, settings):
+    """Rechnungen ohne Dokument tragen `rechnung_id` – damit funktioniert „bezahlt“ aus Home Assistant."""
+    from app.models import Invoice
+
+    settings.public_url = "http://192.168.0.114:8010"
+    with db() as s:
+        inv = Invoice(document_id=None, issuer="Malerbetrieb", amount=480.0, status="open", due_date=TODAY)
+        s.add(inv)
+        s.flush()
+        inv_id = inv.id
+    with db() as s:
+        item = next(i for i in mqtt.build_invoices(s, settings, TODAY)["rechnungen"] if i["rechnung_id"] == inv_id)
+        assert item["doc_id"] is None and item["url"] == f"http://192.168.0.114:8010/invoices/{inv_id}"
+        assert mqtt.mark_paid(s, None, TODAY, inv_id)
+    with db() as s:
+        assert s.get(Invoice, inv_id).status == "paid"
+        assert not mqtt.mark_paid(s, None, TODAY, 99999)
