@@ -275,6 +275,24 @@
 <section class="card section-accepted">
 <h3>Vorgemerkt – wartet auf Übertragung ({{ meta_accepted_count }}{{ ', gefiltert' if mf_active }}) {{ help("Von dir vorgemerkt. Die App lernt bereits daraus, Paperless bleibt unverändert, bis du überträgst.") }}</h3>
 {% if meta_accepted %}
+<form method="post" action="/paperless-changes/meta" class="batch-box"
+  onsubmit="return confirm('Dieses Paket jetzt in Paperless schreiben?')">
+  {{ mf_hidden(mf) }}
+  <strong>In Paketen übertragen</strong> {{ help("Statt alles auf einmal: eine Art nach der anderen, z.B. erst eine Probe mit 20 Dokumenten. Empfohlen: Korrespondenten → Dokumenttypen → Titel → Tags. Nach jedem Paket siehst du, wie viel noch übrig ist.") }}
+  <div class="batch-counts">
+    {% for k, label in BATCH_KINDS.items() %}{% set c = batch_counts[k] %}
+    <span class="chip {{ 'muted' if not c['items'] }}">{{ loop.index }}. {{ label }}: <strong>{{ c['items'] }}</strong>{% if c['items'] %} bei {{ c.docs }} Dok.{% endif %}</span>
+    {% endfor %}
+  </div>
+  <label>Art <select name="batch_what">
+    {% for k, label in BATCH_KINDS.items() %}{% if batch_counts[k]['items'] %}<option value="{{ k }}">{{ label }} ({{ batch_counts[k]['items'] }})</option>{% endif %}{% endfor %}
+    <option value="">alle Arten</option>
+  </select></label>
+  <label>Dokumente <select name="batch_size">
+    <option value="20">20 (Probe)</option><option value="50">50</option><option value="100">100</option><option value="250">250</option><option value="0">alle</option>
+  </select></label>
+  <button name="action" value="transfer_batch" class="primary" title="{{ TIPS.uebertragen }}">Paket übertragen</button>
+</form>
 <form method="post" action="/paperless-changes/meta" id="meta-accepted">
   {{ mf_hidden(mf) }}
   {{ meta_table('meta-accepted', meta_accepted) }}

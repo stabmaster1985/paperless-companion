@@ -998,3 +998,9 @@ button .info-dot:hover, a .info-dot:hover, summary .info-dot:hover { opacity: 1;
 .mm-filter { align-items: center; flex-wrap: wrap; }
 .mm-filter select { max-width: 14rem; }
 .mm-list td:first-child { width: 1.6rem; }
+
+/* „In Paketen übertragen“ auf Für Paperless */
+.batch-box { display: flex; flex-wrap: wrap; gap: .5rem .9rem; align-items: center; padding: .6rem .8rem; margin-bottom: .8rem;
+  border: 1px dashed var(--border, #ccc); border-radius: 8px; }
+.batch-box .batch-counts { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .35rem; }
+.batch-box .chip.muted { opacity: .55; }

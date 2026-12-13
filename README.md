@@ -566,6 +566,9 @@ Der Ablauf hat drei Schritte, und nur der letzte schreibt nach Paperless:
 2. **Vormerken oder verwerfen** – speichert deine Entscheidung nur im Companion. So kannst du
    in Ruhe sammeln und beobachten, wie gut die Vorschläge sind.
 3. **Übertragen** – unter **Für Paperless → Vorgemerkt** einzeln, ausgewählt oder alle auf einmal.
+   Bei vielen Vormerkungen hilft **In Paketen übertragen**: eine Art nach der anderen
+   (empfohlen: Korrespondenten → Dokumenttypen → Titel → Tags) und je Paket 20 (Probe), 50, 100, 250
+   oder alle Dokumente; danach steht in der Meldung, wie viel von dieser Art noch übrig ist.
    Tags werden dabei nur ergänzt, vorgemerkte neue Tags erst jetzt in Paperless angelegt.
 
 Woher die Vorschläge kommen:

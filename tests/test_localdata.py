@@ -65,3 +65,22 @@ def test_pending_age_and_transfer_all(client, mock_api, settings):
     assert "Feldänderungen übertragen" in r.text
     calls = [c for c in mock_api.calls if c.request.method == "PATCH"]
     assert calls  # nach Paperless geschrieben – nur über diesen Klick
+
+
+def test_transfer_in_batches_by_kind(client, mock_api):
+    """„In Paketen übertragen“: nur eine Art, höchstens N Dokumente – der Rest bleibt vorgemerkt."""
+    with session_scope() as s:
+        for doc_id, corr in ((1, "Mobilfunk AG"), (2, "Stadtwerke"), (3, "Stadtwerke")):
+            doc = s.get(Document, doc_id)
+            doc.meta_accepted = {"correspondent": {"value": corr, "source": "llm"},
+                                 "tag:Haus": {"value": "Haus", "source": "llm"}}
+            doc.meta_pending = True
+    page = client.get("/paperless-changes").text
+    assert "In Paketen übertragen" in page and "Korrespondenten: <strong>3</strong>" in page
+    r = client.post("/paperless-changes/meta", data={"action": "transfer_batch", "batch_what": "correspondent",
+                                                   "batch_size": "2"})
+    assert "2 vorgemerkte Änderungen nach Paperless übertragen" in r.text and "noch 1 vorgemerkt" in r.text
+    patches = [c for c in mock_api.calls if c.request.method == "PATCH"]
+    assert len(patches) == 2 and all(b'"tags"' not in c.request.content for c in patches)
+    with session_scope() as s:
+        assert "tag:Haus" in s.get(Document, 1).meta_accepted  # Tags kommen erst im nächsten Paket

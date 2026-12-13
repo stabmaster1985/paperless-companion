@@ -3116,6 +3116,20 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         query = back if back.startswith("show=") or back.startswith("trigger=") else ""
         return RedirectResponse(f"/rules?{query}{'&' if query else ''}msg={quote(msg)}#rule-{proposal_id}", status_code=303)
 
+    def batch_counts(accepted_rows) -> dict[str, dict]:
+        """Vorgemerkte Werte je Art: {art: {"items": n, "docs": m}} für die Paket-Übertragung."""
+        out = {k: {"items": 0, "docs": 0} for k in BATCH_KINDS}
+        for _, items, _ in accepted_rows:
+            seen = set()
+            for i in items:
+                kind = metadata.item_type(i["key"])
+                if kind in out:
+                    out[kind]["items"] += 1
+                    seen.add(kind)
+            for kind in seen:
+                out[kind]["docs"] += 1
+        return out
+
     @app.get("/paperless-changes", response_class=HTMLResponse)
     def paperless_changes(request: Request, msg: str = "", session: Session = Depends(get_session)):
         flt = {k: str(request.query_params.get(k) or "").strip() for k in metadata.FILTER_KEYS}
@@ -3181,7 +3195,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             META_CHOICES=metadata.choices(session), series_cards=series_cards, questionable_count=questionable_count,
             series_name=next((s["name"] for s in series.stored(session)["series"] if s["id"] == flt["series"]), None),
             mq=lambda **changes: meta_query({**flt, **changes}), NONE=metadata.NONE,
-            meta_open_count=sum(len(i) for _, i, _ in meta_open), meta_query=meta_query(meta_filter), meta_accepted_count=sum(len(i) for _, i, _ in meta_accepted), quality=metadata.quality(session), META_ITEMS=metadata.ITEMS,
+            meta_open_count=sum(len(i) for _, i, _ in meta_open), meta_query=meta_query(meta_filter), meta_accepted_count=sum(len(i) for _, i, _ in meta_accepted),
+            batch_counts=batch_counts(meta_accepted), BATCH_KINDS=BATCH_KINDS, quality=metadata.quality(session), META_ITEMS=metadata.ITEMS,
             META_SOURCES=metadata.SOURCES, hints=metadata.archive_hints(session), HINTS=metadata.HINTS,
             meta_queued=session.scalar(select(func.count()).select_from(Document).where(Document.meta_state.in_(("queued", "running")))),
             meta_status=pipeline.meta_overview(session), unresolved_tags=pipeline.unresolved_tag_count(session), queue_paused=pipeline.kv_get(session, "queue_paused") == "1",
@@ -3222,6 +3237,9 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         msg = f"{count} bereits analysierte Dokumente für Metadaten-Vorschläge eingereiht"
         return RedirectResponse(f"/paperless-changes?msg={quote(msg)}#metadata", status_code=303)
 
+    # Arten für „In Paketen übertragen“, in der empfohlenen Reihenfolge
+    BATCH_KINDS = {"correspondent": "Korrespondenten", "document_type": "Dokumenttypen", "title": "Titel", "tag": "Tags"}
+
     @app.post("/paperless-changes/meta")
     async def paperless_changes_meta(request: Request, session: Session = Depends(get_session)):
         form = await request.form(max_fields=MAX_FORM_FIELDS)
@@ -3232,6 +3250,18 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
                 selected.setdefault(int(doc_id), []).append(key)
         action = str(form.get("action") or "")
         flt = {k: str(form.get(k) or "") for k in metadata.FILTER_KEYS}
+        batch_note = ""
+        if action == "transfer_batch":
+            # Paket: nur eine Art (z.B. erst alle Korrespondenten) und höchstens N Dokumente auf einmal
+            kind = str(form.get("batch_what") or "")
+            size = int(str(form.get("batch_size") or "0")) if str(form.get("batch_size") or "").isdigit() else 0
+            rows = metadata.pending_rows(session, "accepted", **{**flt, "what": kind}, year_mode=settings.year_tags)
+            chosen_rows = rows[:size] if size > 0 else rows
+            selected = {doc.id: [i["key"] for i in items] for doc, items in chosen_rows}
+            action = "transfer"
+            left = sum(len(items) for _, items in rows[len(chosen_rows):])
+            label = BATCH_KINDS.get(kind, "alle Arten")
+            batch_note = f" (Paket {label}: noch {left} vorgemerkt)" if left else f" (Paket {label}: alles übertragen)"
         if action.endswith("_all"):
             # alle mit dem aktuellen Filter angezeigten (vorgemerkte bzw. offene)
             state = "accepted" if action == "transfer_all" else "open"
@@ -3244,7 +3274,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         else:
             # Listen der ähnlichen Dokumente vorher lesen (danach ist der Vorschlag selbst schon vorgemerkt)
             chosen = {f"{d}:{k}" for d, keys in selected.items() for k in keys}
-            msg = meta_action(session, action, selected)
+            msg = meta_action(session, action, selected) + batch_note
             extra = 0
             for gid, ref in groups.items():
                 if ref in chosen:  # nur Listen unter angehakten Vorschlägen (zugeklappte bleiben außen vor)
