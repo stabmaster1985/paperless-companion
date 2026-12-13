@@ -449,6 +449,9 @@ def shoot(base: str) -> None:
         p.goto(base + href.split("?")[0] + "?group=conflicts")  # Aktionen direkt am Dokument
         p.wait_for_timeout(300)
         p.screenshot(path=OUT / "regel-dokument-aktionen.png", clip={"x": 0, "y": 120, "width": 1280, "height": 640})
+        p.goto(base + "/rules/fehlzuordnungen")
+        p.wait_for_timeout(300)
+        p.screenshot(path=OUT / "fehlzuordnungen.png", clip={"x": 0, "y": 120, "width": 1280, "height": 520})
         p.close()
         browser.close()
 

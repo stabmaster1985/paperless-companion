@@ -2849,6 +2849,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         trigger_counts = Counter(p.trigger or "correspondent" for p in all_proposals if p.state in ("proposed", "approved"))
         docs = rule_proposals.archive(session)
         previews = {p.id: rule_proposals.preview(session, p, docs) for p in proposals}
+        mismatch_count = len(rule_proposals.mismatches(session, docs))
         outliers = sum(len(pv["changed"]) + len(pv["conflicts"]) for pv in previews.values())
         objects = {e: {o["name"].lower(): o for o in existing["objects"].get(e, [])} for e in paperless_rules.ENDPOINTS}
         ids = {e: {name: o["id"] for name, o in objs.items()} for e, objs in objects.items()}
@@ -2868,13 +2869,72 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             own_terms=sorted(identifiers.own_terms(session)), manual_own=set(json.loads(session.get(KeyValue, identifiers.OWN_KEY).value))
             if session.get(KeyValue, identifiers.OWN_KEY) else set(),
             ids_error=ids_error, similar=rule_proposals.similar_names(session),
-            create_enabled=settings.rules_create_enabled,
+            create_enabled=settings.rules_create_enabled, mismatch_count=mismatch_count,
             missing_for=lambda p: rules_create.missing(p, existing["objects"], settings.rules_review_tag),
             profiles=learning.profiles(session), accuracy=learning.accuracy(session), LEARN_FIELDS=learning.FIELDS,
             tag_choices=tag_choices, doctype_choices=doctype_choices, MIN_DOCS=rule_proposals.MIN_DOCS,
             SHARE=int(rule_proposals.SHARE * 100), KEYWORD_SHARE=int(rule_proposals.KEYWORD_SHARE * 100),
             SOURCE_LABELS=pipeline.SOURCE_LABELS,
         )
+
+    @app.get("/rules/fehlzuordnungen", response_class=HTMLResponse)
+    def rules_mismatches(request: Request, tag: str = "", jetzt: str = "", ziel: str = "", art: str = "", msg: str = "",
+                         session: Session = Depends(get_session)):
+        """Gesamtliste über alle Regeln „Korrespondent aus Text“: Dokumente, deren Merkmale zu einem anderen Absender
+        passen (bzw. die noch keinen haben) – mit Filtern und Sammelaktionen."""
+        items = rule_proposals.mismatches(session)
+        counts = {"tag": Counter(t for i in items for t in i["tags"]),
+                  "jetzt": Counter(i["correspondent"] or "– ohne –" for i in items),
+                  "ziel": Counter(i["candidates"][0]["correspondent"] for i in items)}
+        if tag:
+            items = [i for i in items if any(t.lower() == tag.lower() for t in i["tags"])]
+        if jetzt:
+            items = [i for i in items if (i["correspondent"] or "– ohne –") == jetzt]
+        if ziel:
+            items = [i for i in items if any(c["correspondent"] == ziel for c in i["candidates"])]
+        if art in ("conflict", "empty"):
+            items = [i for i in items if i["kind"] == art]
+        top = lambda c: sorted(c.items(), key=lambda x: (-x[1], x[0].lower()))[:40]  # noqa: E731
+        return render(request, "rule_mismatches.html", items=items, msg=msg, tag=tag, jetzt=jetzt, ziel=ziel, art=art,
+                      tag_choices=top(counts["tag"]), jetzt_choices=top(counts["jetzt"]), ziel_choices=top(counts["ziel"]),
+                      back_url="/rules/fehlzuordnungen?" + urlencode(
+                          [(k, v) for k, v in (("tag", tag), ("jetzt", jetzt), ("ziel", ziel), ("art", art)) if v]))
+
+    @app.post("/rules/fehlzuordnungen")
+    async def rules_mismatches_act(request: Request, session: Session = Depends(get_session)):
+        """Angehakte: den vorgeschlagenen Absender vormerken oder als „passt so“ ausblenden (je Regel)."""
+        form = await request.form()
+        back = str(form.get("back") or "")
+        back = back if back.startswith("/rules/fehlzuordnungen") else "/rules/fehlzuordnungen"
+        op = str(form.get("op") or "")
+        picks = []
+        for raw in form.getlist("pick"):
+            doc_id, _, pid = str(raw).partition(":")
+            if doc_id.isdigit() and pid.isdigit():
+                picks.append((int(doc_id), int(pid)))
+        done = 0
+        hide: dict[int, list[int]] = {}
+        for doc_id, pid in picks:
+            proposal, doc = session.get(RuleProposal, pid), session.get(Document, doc_id)
+            if proposal is None or doc is None:
+                continue
+            if op == "fix":
+                rule_proposals.set_correspondent(session, doc, proposal.condition)
+                done += 1
+            elif op == "hide":
+                hide.setdefault(pid, []).append(doc_id)
+        for pid, doc_ids in hide.items():
+            rule_proposals.set_exceptions(session, session.get(RuleProposal, pid), doc_ids, True)
+            done += len(doc_ids)
+        if not picks:
+            msg = "Nichts angehakt"
+        elif op == "fix":
+            msg = f"Für {done} Dokument{'e' if done != 1 else ''} den passenden Absender vorgemerkt – übertragen unter „Für Paperless“"
+        elif op == "hide":
+            msg = f"{done} Dokument{'e' if done != 1 else ''} als „passt so“ ausgeblendet – an den Dokumenten ändert sich nichts"
+        else:
+            msg = "Keine Aktion erkannt"
+        return RedirectResponse(f"{back}{'&' if '?' in back else '?'}msg={quote(msg)}", status_code=303)
 
     @app.get("/rules/{proposal_id}/docs", response_class=HTMLResponse)
     def rule_docs(request: Request, proposal_id: int, group: str = "", tag: str = "", msg: str = "",

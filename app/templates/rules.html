@@ -74,6 +74,8 @@
     {%- if scan.done < scan.total %} – läuft im Hintergrund weiter, die Vorschläge „Korrespondent aus Text“ werden dabei vollständiger{% endif %}.</small></p>
   {% endif %}
   {% if outliers %}<p><strong>{{ outliers }}</strong> Dokumente weichen in dieser Ansicht vom Muster ab – vermutlich falsch oder unvollständig einsortiert.</p>{% endif %}
+  {% if mismatch_count %}<p><a class="button small" href="/rules/fehlzuordnungen" title="Über alle Regeln „Korrespondent aus Text“: Dokumente, deren Merkmale zu einem anderen Absender passen – gesammelt prüfen und vormerken">Mögliche Fehlzuordnungen ({{ mismatch_count }})</a>
+    <small class="muted">alle Regeln „Korrespondent aus Text“ auf einer Seite – mit Filter und Sammelaktionen</small></p>{% endif %}
   <nav class="tabs" aria-label="Art der Regel">
     <a href="/rules?show={{ show }}#proposals" class="{{ 'active' if not trigger }}">Alle Arten</a>
     {% for key, text in TRIGGERS.items() %}<a href="/rules?show={{ show }}&amp;trigger={{ key }}#proposals" class="tab-{{ key }} {{ 'active' if trigger == key }}">{{ text }} ({{ trigger_counts.get(key, 0) }})</a>{% endfor %}

@@ -80,6 +80,12 @@ Einlesen und nimmt es in das Muster für Paperless auf.
 
 ![Aktionen an Dokumenten einer Regel](docs/screenshots/regel-dokument-aktionen.png)
 
+**Mögliche Fehlzuordnungen** – alle Regeln „Korrespondent aus Text“ auf einer Seite: Dokumente, deren Merkmale zu einem
+anderen Absender passen oder die noch keinen haben, mit „steht jetzt bei“, „passt zu“ und „wegen“. Filter nach Art,
+jetzigem und passendem Absender sowie Tag (z.B. „Inbox“); angehakte gesammelt vormerken oder „passt so“ ausblenden.
+
+![Mögliche Fehlzuordnungen](docs/screenshots/fehlzuordnungen.png)
+
 **Rechnungen** – offen, bezahlt, überfällig; passende Abbuchungen aus Firefly III werden vorgeschlagen. Filter nach
 Absender und Datum (Rechnungsdatum, sonst Fälligkeit); angehakte Rechnungen lassen sich gesammelt als bezahlt markieren
 (am Fälligkeitstag, heute oder an einem Datum) oder wieder öffnen – praktisch, um alte Rechnungen schnell abzuhaken.

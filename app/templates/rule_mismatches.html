@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "macros.html" import doclink %}
+{% block content %}
+<div class="head">
+  <h1>Mögliche Fehlzuordnungen</h1>
+  <a class="button small" href="/rules?trigger=content#proposals">← Regeln</a>
+</div>
+{% if msg %}<div class="notice ok">{{ msg }}</div>{% endif %}
+<p class="muted">Über alle Regeln „Korrespondent aus Text“: Dokumente, deren Merkmale im Text (IBAN, Kundennr., Domain, eigene
+  Texte …) zu einem <strong>anderen</strong> Absender passen – oder die noch <strong>keinen</strong> Korrespondenten haben.
+  Anhaken und den passenden Absender vormerken, oder „passt so“ ausblenden, wenn der jetzige stimmt. Übertragen wird erst unter
+  „Für Paperless“; Merkmale einer Regel bearbeitest du über den Link „Regel“.</p>
+
+<form method="get" action="/rules/fehlzuordnungen" class="filters rd-filter mm-filter">
+  <label>Art <select name="art" onchange="this.form.submit()">
+    <option value="">alle</option><option value="conflict" {{ 'selected' if art == 'conflict' }}>steht bei anderem Absender</option>
+    <option value="empty" {{ 'selected' if art == 'empty' }}>ohne Korrespondent</option></select></label>
+  <label>Steht jetzt bei <select name="jetzt" onchange="this.form.submit()"><option value="">alle</option>
+    {% for n, c in jetzt_choices %}<option value="{{ n }}" {{ 'selected' if n == jetzt }}>{{ n }} ({{ c }})</option>{% endfor %}</select></label>
+  <label>Passt zu <select name="ziel" onchange="this.form.submit()"><option value="">alle</option>
+    {% for n, c in ziel_choices %}<option value="{{ n }}" {{ 'selected' if n == ziel }}>{{ n }} ({{ c }})</option>{% endfor %}</select></label>
+  <label>Nur mit Tag <select name="tag" onchange="this.form.submit()"><option value="">alle</option>
+    {% for n, c in tag_choices %}<option value="{{ n }}" {{ 'selected' if n|lower == tag|lower }}>{{ n }} ({{ c }})</option>{% endfor %}</select></label>
+  <noscript><button class="small">Filtern</button></noscript>
+  {% if tag or jetzt or ziel or art %}<a class="small" href="/rules/fehlzuordnungen">Filter zurücksetzen</a>{% endif %}
+</form>
+
+{% if items %}
+<form method="post" action="/rules/fehlzuordnungen" id="mm-form" class="actions bulk-bar rc-bulk">
+  <input type="hidden" name="back" value="{{ back_url }}">
+  <span><strong>Angehakte (<span id="mm-n">0</span>):</strong></span>
+  <button class="small primary mm-act" name="op" value="fix" title="Für jedes angehakte Dokument den Absender vormerken, der in seiner Zeile unter „passt zu“ steht – übertragen erst unter „Für Paperless“">passenden Absender vormerken</button>
+  <button class="small mm-act" name="op" value="hide" title="Der jetzige Absender stimmt – hier und an der Regel nicht mehr anzeigen. An den Dokumenten ändert sich nichts.">✓ passt so – ausblenden</button>
+  <button type="button" class="small link" onclick="mmPick(true)">alle anhaken</button>
+  <button type="button" class="small link" onclick="mmPick(false)">keine</button>
+  <small class="muted">{{ items|length }} Dokument{{ 'e' if items|length != 1 }}</small>
+</form>
+<div class="table-wrap"><table class="list mm-list">
+  <thead><tr><th></th><th>Dokument</th><th>steht jetzt bei</th><th>passt zu</th><th class="hide-sm">wegen</th></tr></thead>
+  <tbody>
+  {% for i in items %}{% set c = i.candidates[0] %}
+  <tr>
+    <td><input type="checkbox" form="mm-form" name="pick" value="{{ i.id }}:{{ c.proposal }}" class="mm-pick" onchange="mmCount()" aria-label="anhaken"></td>
+    <td><a href="/documents/{{ i.id }}">{{ i.title or ('#' ~ i.id) }}</a> {{ doclink(i.id) }}
+      <br><small class="muted">#{{ i.id }}{% if i.document_type %} · {{ i.document_type }}{% endif %}{% for t in i.tags %} · {{ t }}{% endfor %}</small></td>
+    <td>{{ i.correspondent or '–' }}</td>
+    <td><strong>{{ c.correspondent }}</strong> <small><a href="/rules/{{ c.proposal }}/docs?group={{ 'conflicts' if i.kind == 'conflict' else 'changed' }}" title="Regel öffnen – Merkmale bearbeiten">Regel</a></small>
+      {% if i.candidates|length > 1 %}<br><small class="muted">auch: {% for o in i.candidates[1:] %}{{ o.correspondent }}{{ ', ' if not loop.last }}{% endfor %}</small>{% endif %}</td>
+    <td class="hide-sm"><small>{{ c.terms|map('term')|join(', ') }}</small></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<script>
+function mmCount() {
+  const n = document.querySelectorAll('.mm-pick:checked').length;
+  document.getElementById('mm-n').textContent = n;
+  document.querySelectorAll('.mm-act').forEach(b => { b.disabled = n === 0; });
+}
+function mmPick(on) { document.querySelectorAll('.mm-pick').forEach(b => { b.checked = on; }); mmCount(); }
+mmCount();
+</script>
+{% else %}
+<p class="empty">{% if tag or jetzt or ziel or art %}Keine Treffer für diesen Filter.{% else %}Keine möglichen Fehlzuordnungen – alle Dokumente mit Merkmalen stehen beim passenden Absender (oder sind als „passt so“ ausgeblendet).{% endif %}</p>
+{% endif %}
+{% endblock %}

@@ -995,3 +995,6 @@ button .info-dot:hover, a .info-dot:hover, summary .info-dot:hover { opacity: 1;
 .rd-term-chip button { padding: 0 .3rem; }
 .rd-add { display: inline-flex; gap: .3rem; align-items: center; }
 .rd-add input { width: 16rem; max-width: 60vw; padding: .25rem .45rem; }
+.mm-filter { align-items: center; flex-wrap: wrap; }
+.mm-filter select { max-width: 14rem; }
+.mm-list td:first-child { width: 1.6rem; }

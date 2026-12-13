@@ -558,3 +558,25 @@ def api_payload(proposal: RuleProposal, ids: dict[str, dict[str, int]], objects:
 
 
 MATCHING = {0: "keine", 1: "irgendein Wort", 2: "alle Wörter", 3: "exakt", 4: "regulärer Ausdruck", 5: "ungefähr", 6: "automatisch (lernend)"}
+
+
+# --------------------------------------------------------------------------- Gesamtliste möglicher Fehlzuordnungen
+
+
+def mismatches(session: Session, docs: list[dict] | None = None) -> list[dict]:
+    """Über alle Regeln „Korrespondent aus Text“ (nicht verworfen): Dokumente, deren Merkmale zu einem anderen bzw.
+    überhaupt einem Absender passen – „Anderer Absender“ und „Ohne Korrespondent“. Ausgeblendete („passt so“) fehlen.
+    Ein Dokument mit Treffern mehrerer Regeln erscheint einmal mit allen Kandidaten (bester zuerst)."""
+    docs = docs if docs is not None else archive(session)
+    by_doc: dict[int, dict] = {}
+    for p in session.scalars(select(RuleProposal).where(RuleProposal.trigger == "content", RuleProposal.state != "dismissed")):
+        pv = preview(session, p, docs)
+        for kind, entries in (("conflict", pv["conflicts"]), ("empty", pv["changed"])):
+            for e in entries:
+                item = by_doc.setdefault(e["id"], {**e, "kind": kind, "candidates": []})
+                item["candidates"].append({"proposal": p.id, "correspondent": p.condition, "terms": e["terms"],
+                                           "state": p.state})
+    for item in by_doc.values():
+        # mehr übereinstimmende Merkmale zuerst; freigegebene/angelegte Regeln vor reinen Vorschlägen
+        item["candidates"].sort(key=lambda c: (-len(c["terms"]), c["state"] == "proposed", c["correspondent"].lower()))
+    return sorted(by_doc.values(), key=lambda i: (i["kind"] != "conflict", (i["correspondent"] or "").lower(), i["id"]))

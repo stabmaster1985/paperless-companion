@@ -959,3 +959,35 @@ def test_add_text_term_to_rule(client, mock_api):
                                                     "back": f"/rules/{pid}/docs"})
     assert "IBAN DE89370400440532013000 als weiteres Merkmal" in r.text
     assert "Bitte mindestens 4 Zeichen" in client.post(f"/rules/{pid}/docs/act", data={"act": "add|", "new_term": "ab"}).text
+
+
+def test_mismatch_overview(client):
+    """Gesamtliste über alle Text-Regeln: Fehlzuordnungen beider Absender auf einer Seite, filterbar, gesammelt
+    vormerken bzw. ausblenden."""
+    TEXT_EV = "Energie Nord AG · www.energie-nord.de · IBAN DE12 5001 0517 0648 4898 90 · Kundennummer: 9988-77"
+    with session_scope() as s:
+        for i in range(8):
+            add_text_doc(s, 700 + i, "Stadtwerke", TEXT_SW)
+            add_text_doc(s, 720 + i, "Energie Nord", TEXT_EV)
+        add_text_doc(s, 740, "Energie Nord", TEXT_SW)  # gehört zu Stadtwerke
+        add_text_doc(s, 741, "Stadtwerke", TEXT_EV)  # gehört zu Energie Nord
+        add_text_doc(s, 742, None, TEXT_EV)  # ohne Korrespondent
+        s.get(Document, 742).tags = ["Inbox"]
+    page = client.get("/rules").text
+    assert "Mögliche Fehlzuordnungen (3)" in page
+    page = client.get("/rules/fehlzuordnungen").text
+    assert page.count('class="mm-pick"') == 3 and "Brief 740" in page and "Brief 741" in page and "Brief 742" in page
+    assert client.get("/rules/fehlzuordnungen?tag=Inbox").text.count('class="mm-pick"') == 1
+    assert client.get("/rules/fehlzuordnungen?ziel=Stadtwerke").text.count('class="mm-pick"') == 1
+    assert client.get("/rules/fehlzuordnungen?art=empty").text.count('class="mm-pick"') == 1
+    page = client.get("/rules/fehlzuordnungen").text
+    import re
+    picks = dict(v.split(":") for v in re.findall(r'name="pick" value="([^"]+)"', page))
+    r = client.post("/rules/fehlzuordnungen", data={"op": "fix", "pick": [f"740:{picks['740']}", f"742:{picks['742']}"]})
+    assert "Für 2 Dokumente den passenden Absender vorgemerkt" in r.text
+    r = client.post("/rules/fehlzuordnungen", data={"op": "hide", "pick": [f"741:{picks['741']}"]})
+    assert "1 Dokument als „passt so“ ausgeblendet" in r.text
+    with session_scope() as s:
+        assert s.get(Document, 740).meta_accepted["correspondent"]["value"] == "Stadtwerke"
+        assert s.get(Document, 742).meta_accepted["correspondent"]["value"] == "Energie Nord"
+    assert "Keine möglichen Fehlzuordnungen" in client.get("/rules/fehlzuordnungen").text
