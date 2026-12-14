@@ -280,7 +280,8 @@ def test_app_settings_survive_restart(settings, mock_api):
 
 def test_icons(client):
     page = client.get("/").text
-    assert 'rel="icon" href="/static/icons/icon.svg"' in page and 'rel="manifest"' in page
+    assert 'rel="icon" href="/static/icons/icon.svg?v=' in page and 'rel="manifest"' in page
+    assert 'rel="apple-touch-icon" href="/static/icons/icon-180.png?v=' in page  # neues Icon trotz Zwischenspeicher
     response = client.get("/favicon.ico")
     assert response.status_code == 200 and response.headers["content-type"] == "image/x-icon"
     assert client.get("/static/icons/icon-180.png").status_code == 200

@@ -499,11 +499,12 @@ def extract_doc_id(payload: dict) -> int | None:
 
 
 def asset_version() -> str:
-    """Kurzer Hash über CSS/JS – ändert sich mit jedem Update und erzwingt so das Neuladen im Browser."""
+    """Kurzer Hash über CSS/JS und Icons – ändert sich mit jedem Update und erzwingt so das Neuladen im Browser
+    (auch das Home-Bildschirm-Icon auf dem iPhone)."""
     import hashlib
 
     digest = hashlib.sha1()
-    for path in sorted((BASE / "static").glob("*.[cj]s*")):
+    for path in sorted([*(BASE / "static").glob("*.[cj]s*"), *(BASE / "static" / "icons").glob("*")]):
         digest.update(path.read_bytes())
     return digest.hexdigest()[:10]
 
