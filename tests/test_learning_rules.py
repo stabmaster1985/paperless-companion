@@ -1007,7 +1007,12 @@ def test_probe_rules_on_existing_documents(client):
         add_text_doc(s, 740, "Energie Nord", TEXT_SW)  # weicht ab: Regel sagt Stadtwerke
         add_text_doc(s, 742, None, TEXT_EV)  # würde ergänzt
         add_text_doc(s, 743, None, TEXT_SW + " " + TEXT_EV)  # beide Regeln: mehrdeutig
-    assert "Probe: Regeln" not in client.get("/rules").text  # noch nichts freigegeben
+    page = client.get("/rules").text
+    assert "Probe: Regeln auf vorhandene Dokumente" in page and 'href="/rules/probe"' in page  # immer erreichbar, auch im Menü
+    assert "noch keine Regel" in client.get("/rules/probe").text  # nichts freigegeben
+    with session_scope() as s:  # offene Vorschläge schon vor dem Freigeben ausprobieren
+        assert {e["id"] for e in rule_proposals.probe(s, scope="alle")["groups"]["ambiguous"]} == {743}
+    assert "Brief 743" in client.get("/rules/probe?umfang=alle").text
     with session_scope() as s:
         for p in s.scalars(select(RuleProposal).where(RuleProposal.trigger == "content")):
             p.state = "created" if p.condition == "Stadtwerke" else "approved"

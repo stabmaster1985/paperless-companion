@@ -7,17 +7,18 @@
 </div>
 <div class="notice"><strong>Gut zu wissen:</strong> Paperless wendet Zuordnungen und Workflows nur auf <strong>neu eingehende</strong>
   Dokumente an. Vorhandene ändern sich durch Freigeben oder Anlegen nicht. Diese Probe rechnet trotzdem aus, wie jedes vorhandene
-  Dokument eingestuft würde, käme es heute neu – mit allen {{ 'angelegten' if nur_angelegt else 'angelegten und freigegebenen' }}
-  Regeln zusammen ({{ r.rules }}). Sie ändert nichts – nur wenn du unten Angehakte vormerkst, landet das unter „Für Paperless“.</div>
+  Dokument eingestuft würde, käme es heute neu – mit allen Regeln zusammen ({{ SCOPES[umfang] }}: {{ r.rules }}). Sie ändert nichts – nur wenn du unten Angehakte vormerkst, landet das unter „Für Paperless“.</div>
 
 {% if msg %}<div class="notice ok">{{ msg }}</div>{% endif %}
+{% if not r.rules %}<div class="notice warn">Mit dieser Auswahl gibt es noch keine Regel. Wähle bei „Regeln“ <strong>auch offene Vorschläge</strong>,
+  um die Vorschläge schon vor dem Freigeben auszuprobieren.</div>{% endif %}
 <form method="get" action="/rules/probe" class="filters mm-filter">
   <label>Nur Dokumente mit Tag <select name="tag" onchange="this.form.submit()"><option value="">alle Dokumente</option>
     {% for n, c in tag_choices %}<option value="{{ n }}" {{ 'selected' if n|lower == tag|lower }}>{{ n }} ({{ c }})</option>{% endfor %}</select></label>
-  {% if inbox and tag|lower != inbox|lower %}<a class="button small" href="/rules/probe?tag={{ inbox|urlencode }}{{ '&nur_angelegt=1' if nur_angelegt }}"
+  {% if inbox and tag|lower != inbox|lower %}<a class="button small" href="/rules/probe?tag={{ inbox|urlencode }}&umfang={{ umfang }}"
     title="Wie gut würden die Regeln die noch nicht einsortierten Dokumente einordnen?">Nur „{{ inbox }}“</a>{% endif %}
-  <label class="check"><input type="checkbox" name="nur_angelegt" value="1" {{ 'checked' if nur_angelegt }} onchange="this.form.submit()">
-    nur in Paperless angelegte Regeln (ohne bloß freigegebene)</label>
+  <label>Regeln <select name="umfang" onchange="this.form.submit()">
+    {% for k, l in SCOPES.items() %}<option value="{{ k }}" {{ 'selected' if k == umfang }}>{{ l }}</option>{% endfor %}</select></label>
   <noscript><button class="small">Neu rechnen</button></noscript>
 </form>
 {% if tag %}{% set g = r.groups %}{% set n_all = r.total %}
@@ -53,7 +54,7 @@
   {% if items and pickable %}
   <form method="post" action="/rules/probe" id="probe-form" class="actions bulk-bar">
     <input type="hidden" name="tag" value="{{ tag }}"><input type="hidden" name="gruppe" value="{{ gruppe }}">
-    {% if nur_angelegt %}<input type="hidden" name="nur_angelegt" value="1">{% endif %}
+    <input type="hidden" name="umfang" value="{{ umfang }}">
     <button class="small primary" title="Für die angehakten Dokumente vormerken, was die Regeln setzen würden (Spalte „käme heute neu“) – übertragen erst unter „Für Paperless“">Angehakte vormerken</button>
     <button type="button" class="small link" onclick="document.querySelectorAll('input[form=probe-form]').forEach(c => c.checked = true)">alle anhaken</button>
     <button type="button" class="small link" onclick="document.querySelectorAll('input[form=probe-form]').forEach(c => c.checked = false)">keine</button>

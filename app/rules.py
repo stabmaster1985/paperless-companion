@@ -591,14 +591,20 @@ PROBE_GROUPS = {
 }
 
 
-def probe(session: Session, with_approved: bool = True, docs: list[dict] | None = None, tag: str = "") -> dict:
+PROBE_SCOPES = {"angelegt": ("created",), "freigegeben": ("created", "approved"), "alle": ("created", "approved", "proposed")}
+PROBE_SCOPE_LABELS = {"angelegt": "nur in Paperless angelegte", "freigegeben": "angelegte und freigegebene",
+                      "alle": "auch offene Vorschläge"}
+
+
+def probe(session: Session, with_approved: bool = True, docs: list[dict] | None = None, tag: str = "",
+          scope: str = "") -> dict:
     """Probe: Wie würden die Regeln zusammen JEDES vorhandene Dokument einstufen, käme es heute neu in Paperless an?
 
     Paperless wendet Zuordnungen und Workflows nur beim Eingang an – vorhandene Dokumente ändern sich nicht. Die Probe
     rechnet es trotzdem nach: erst „Korrespondent aus Text“ (Stufe 1), dann mit diesem Korrespondenten die Regeln für
     Tags/Typ (Stufe 2). Verglichen wird mit dem jetzigen Stand (Paperless + Vorgemerktes). Nur lesend.
     """
-    states = ("created", "approved") if with_approved else ("created",)
+    states = PROBE_SCOPES.get(scope) or (("created", "approved") if with_approved else ("created",))
     rules = list(session.scalars(select(RuleProposal).where(RuleProposal.state.in_(states))))
     content = [p for p in rules if (p.trigger or "correspondent") == "content"]
     others = [p for p in rules if (p.trigger or "correspondent") != "content"]
@@ -654,10 +660,10 @@ def probe(session: Session, with_approved: bool = True, docs: list[dict] | None 
             "unscanned": unscanned, "hidden": skipped, "total": len(docs)}
 
 
-def apply_probe(session: Session, doc_ids: list[int], with_approved: bool = True, tag: str = "") -> int:
+def apply_probe(session: Session, doc_ids: list[int], with_approved: bool = True, tag: str = "", scope: str = "") -> int:
     """Was die Probe bei „würde ergänzen“/„weicht ab“ setzen würde, für die angehakten Dokumente VORMERKEN
     (Quelle „Regel“). Mehrdeutige nie. Übertragen wird erst unter „Für Paperless“."""
-    result = probe(session, with_approved, tag=tag)
+    result = probe(session, with_approved, tag=tag, scope=scope)
     wanted = {e["id"]: e for kind in ("fills", "differs") for e in result["groups"][kind] if e["id"] in set(doc_ids)}
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     for doc_id, e in wanted.items():

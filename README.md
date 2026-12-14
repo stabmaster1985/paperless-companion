@@ -87,11 +87,12 @@ jetzigem und passendem Absender sowie Tag (z.B. „Inbox“); angehakte gesammel
 ![Mögliche Fehlzuordnungen](docs/screenshots/fehlzuordnungen.png)
 
 **Probe: Regeln auf vorhandene Dokumente** – Paperless wendet Zuordnungen und Workflows nur auf neu eingehende Dokumente an;
-vorhandene ändern sich durch Freigeben oder Anlegen nicht. Die Probe (Knopf oben auf der Regelseite) rechnet trotzdem aus,
+vorhandene ändern sich durch Freigeben oder Anlegen nicht. Die Probe (Menü *Archiv → Regel-Probe* oder Knopf oben auf der
+Regelseite) rechnet trotzdem aus,
 wie jedes vorhandene Dokument mit allen angelegten und freigegebenen Regeln zusammen eingestuft würde, käme es heute neu:
 erst „Korrespondent aus Text“, dann mit diesem Korrespondenten die Regeln für Tags/Typ. Ergebnis in vier Gruppen:
 **mehrdeutig** (mehrere Regeln wollen verschiedene Korrespondenten/Typen – Paperless nähme irgendeinen), **weicht ab**,
-**würde ergänzen**, **passt** und **keine Regel greift**. Wahlweise nur mit den schon angelegten Regeln. Mit dem Filter
+**würde ergänzen**, **passt** und **keine Regel greift**. Wahlweise nur mit den schon angelegten Regeln oder auch mit den offenen Vorschlägen (zum Ausprobieren vor dem Freigeben). Mit dem Filter
 **„Nur Dokumente mit Tag“** (Knopf „Nur Inbox“) siehst du, wie gut die Regeln die noch nicht einsortierten Dokumente
 einordnen würden („… % eindeutig erledigt“); angehakte Ergänzungen lassen sich gleich vormerken (übertragen wie immer
 erst unter „Für Paperless“, mehrdeutige nie). Zuordnungen in Paperless, die nicht aus

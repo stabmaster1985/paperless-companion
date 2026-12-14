@@ -5,6 +5,10 @@
 {% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
 <p class="muted">Was der Companion aus deinen Entscheidungen gelernt hat – und welche Regeln sich daraus für Paperless anbieten.
   Nichts davon wird automatisch in Paperless angelegt.</p>
+<p><a class="button small primary" href="/rules/probe"
+    title="Rechnet aus, wie die Regeln zusammen jedes vorhandene Dokument einstufen würden – auch nur die Inbox. Nur lesend.">Probe: Regeln auf vorhandene Dokumente</a>
+  {% if inbox_tag %}<a class="button small" href="/rules/probe?tag={{ inbox_tag|urlencode }}&umfang=alle" title="Wie gut würden die Regeln (auch die noch offenen Vorschläge) die Inbox einsortieren?">Probe nur für „{{ inbox_tag }}“</a>{% endif %}
+  <small class="muted">passt alles? Paperless selbst wendet Regeln nur auf neue Dokumente an</small></p>
 
 <div class="two-up">
 <section class="card" id="learned">
@@ -74,9 +78,6 @@
     {%- if scan.done < scan.total %} – läuft im Hintergrund weiter, die Vorschläge „Korrespondent aus Text“ werden dabei vollständiger{% endif %}.</small></p>
   {% endif %}
   {% if outliers %}<p><strong>{{ outliers }}</strong> Dokumente weichen in dieser Ansicht vom Muster ab – vermutlich falsch oder unvollständig einsortiert.</p>{% endif %}
-  {% if counts.get('approved', 0) + counts.get('created', 0) %}<p><a class="button small primary" href="/rules/probe"
-    title="Rechnet aus, wie alle freigegebenen und angelegten Regeln zusammen jedes vorhandene Dokument einstufen würden – nur lesend">Probe: Regeln auf vorhandene Dokumente</a>
-    <small class="muted">passt alles? Paperless selbst wendet Regeln nur auf neue Dokumente an</small></p>{% endif %}
   {% if mismatch_count %}<p><a class="button small" href="/rules/fehlzuordnungen" title="Über alle Regeln „Korrespondent aus Text“: Dokumente, deren Merkmale zu einem anderen Absender passen – gesammelt prüfen und vormerken">Mögliche Fehlzuordnungen ({{ mismatch_count }})</a>
     <small class="muted">alle Regeln „Korrespondent aus Text“ auf einer Seite – mit Filter und Sammelaktionen</small></p>{% endif %}
   <nav class="tabs" aria-label="Art der Regel">
