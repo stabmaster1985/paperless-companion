@@ -587,10 +587,11 @@ PROBE_GROUPS = {
     "differs": "Weicht ab – Regel setzt etwas anderes, als jetzt eingetragen ist",
     "fills": "Würde ergänzen – Korrespondent, Tags oder Typ fehlen jetzt",
     "ok": "Passt – Regel greift und alles stimmt schon",
+    "none": "Keine Regel greift – Paperless entscheidet wie bisher",
 }
 
 
-def probe(session: Session, with_approved: bool = True, docs: list[dict] | None = None) -> dict:
+def probe(session: Session, with_approved: bool = True, docs: list[dict] | None = None, tag: str = "") -> dict:
     """Probe: Wie würden die Regeln zusammen JEDES vorhandene Dokument einstufen, käme es heute neu in Paperless an?
 
     Paperless wendet Zuordnungen und Workflows nur beim Eingang an – vorhandene Dokumente ändern sich nicht. Die Probe
@@ -603,6 +604,8 @@ def probe(session: Session, with_approved: bool = True, docs: list[dict] | None 
     others = [p for p in rules if (p.trigger or "correspondent") != "content"]
     hidden = {p.id: exceptions(session, p) for p in rules}
     docs = docs if docs is not None else archive(session)
+    if tag:  # z.B. nur die Inbox: wie gut würden die Regeln die noch nicht einsortierten Dokumente einordnen?
+        docs = [d for d in docs if any(t.lower() == tag.lower() for t in d["tags"])]
     groups: dict[str, list[dict]] = {k: [] for k in PROBE_GROUPS}
     untouched = unscanned = skipped = 0
     for d in docs:
@@ -617,6 +620,9 @@ def probe(session: Session, with_approved: bool = True, docs: list[dict] | None 
                   and d["id"] not in hidden[p.id]]
         if not hits and not fired2:
             untouched += 1
+            groups["none"].append({"id": d["id"], "title": d["title"], "correspondent": d["correspondent"],
+                                   "document_type": d["document_type"], "tags": d["tags"], "corr_to": None, "type_to": None,
+                                   "add": [], "problems": [], "rules": [], "scanned": d["scanned"]})
             continue
         have = {t.lower() for t in d["tags"]}
         add = list(dict.fromkeys(t for p in fired2 for t in p.tags or [] if t.lower() not in have))
@@ -629,7 +635,7 @@ def probe(session: Session, with_approved: bool = True, docs: list[dict] | None 
         type_to = types[0] if len(types) == 1 and types[0] != d["document_type"] else None
         corr_to = predicted if predicted and predicted != d["correspondent"] else None
         entry = {"id": d["id"], "title": d["title"], "correspondent": d["correspondent"], "document_type": d["document_type"],
-                 "tags": d["tags"], "corr_to": corr_to, "type_to": type_to, "add": add, "problems": problems,
+                 "tags": d["tags"], "scanned": d["scanned"], "corr_to": corr_to, "type_to": type_to, "add": add, "problems": problems,
                  "rules": [{"id": p.id, "label": label(p), "state": p.state,
                             "terms": sorted(d["terms"] & set(p.match_terms or []))} for p in hits + fired2]}
         if problems:
@@ -646,3 +652,26 @@ def probe(session: Session, with_approved: bool = True, docs: list[dict] | None 
     skipped = sum(len(v) for v in hidden.values())
     return {"groups": groups, "rules": len(rules), "content_rules": len(content), "untouched": untouched,
             "unscanned": unscanned, "hidden": skipped, "total": len(docs)}
+
+
+def apply_probe(session: Session, doc_ids: list[int], with_approved: bool = True, tag: str = "") -> int:
+    """Was die Probe bei „würde ergänzen“/„weicht ab“ setzen würde, für die angehakten Dokumente VORMERKEN
+    (Quelle „Regel“). Mehrdeutige nie. Übertragen wird erst unter „Für Paperless“."""
+    result = probe(session, with_approved, tag=tag)
+    wanted = {e["id"]: e for kind in ("fills", "differs") for e in result["groups"][kind] if e["id"] in set(doc_ids)}
+    stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    for doc_id, e in wanted.items():
+        doc = session.get(Document, doc_id)
+        accepted = dict(doc.meta_accepted or {})
+        if e["corr_to"]:
+            accepted["correspondent"] = {"value": e["corr_to"], "source": "rule", "new_tag": False, "at": stamp}
+            _decide(session, doc, "correspondent", "correspondent", e["corr_to"])
+        for t in e["add"]:
+            accepted[f"tag:{t}"] = {"value": t, "source": "rule", "new_tag": False, "at": stamp}
+            _decide(session, doc, f"tag:{t}", "tag", t)
+        if e["type_to"]:
+            accepted["document_type"] = {"value": e["type_to"], "source": "rule", "new_tag": False, "at": stamp}
+            _decide(session, doc, "document_type", "document_type", e["type_to"])
+        doc.meta_accepted = accepted or None
+        doc.meta_pending = True
+    return len(wanted)

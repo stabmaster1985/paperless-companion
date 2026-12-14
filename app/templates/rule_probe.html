@@ -8,41 +8,64 @@
 <div class="notice"><strong>Gut zu wissen:</strong> Paperless wendet Zuordnungen und Workflows nur auf <strong>neu eingehende</strong>
   Dokumente an. Vorhandene ändern sich durch Freigeben oder Anlegen nicht. Diese Probe rechnet trotzdem aus, wie jedes vorhandene
   Dokument eingestuft würde, käme es heute neu – mit allen {{ 'angelegten' if nur_angelegt else 'angelegten und freigegebenen' }}
-  Regeln zusammen ({{ r.rules }}). Sie ist nur lesend; es wird nichts geändert oder vorgemerkt.</div>
+  Regeln zusammen ({{ r.rules }}). Sie ändert nichts – nur wenn du unten Angehakte vormerkst, landet das unter „Für Paperless“.</div>
 
-<form method="get" action="/rules/probe" class="filters">
+{% if msg %}<div class="notice ok">{{ msg }}</div>{% endif %}
+<form method="get" action="/rules/probe" class="filters mm-filter">
+  <label>Nur Dokumente mit Tag <select name="tag" onchange="this.form.submit()"><option value="">alle Dokumente</option>
+    {% for n, c in tag_choices %}<option value="{{ n }}" {{ 'selected' if n|lower == tag|lower }}>{{ n }} ({{ c }})</option>{% endfor %}</select></label>
+  {% if inbox and tag|lower != inbox|lower %}<a class="button small" href="/rules/probe?tag={{ inbox|urlencode }}{{ '&nur_angelegt=1' if nur_angelegt }}"
+    title="Wie gut würden die Regeln die noch nicht einsortierten Dokumente einordnen?">Nur „{{ inbox }}“</a>{% endif %}
   <label class="check"><input type="checkbox" name="nur_angelegt" value="1" {{ 'checked' if nur_angelegt }} onchange="this.form.submit()">
     nur in Paperless angelegte Regeln (ohne bloß freigegebene)</label>
   <noscript><button class="small">Neu rechnen</button></noscript>
 </form>
+{% if tag %}{% set g = r.groups %}{% set n_all = r.total %}
+<div class="notice"><strong>{{ n_all }} Dokumente mit Tag „{{ tag }}“:</strong>
+  die Regeln würden <strong>{{ g.fills|length }}</strong> einordnen bzw. ergänzen und <strong>{{ g.ok|length }}</strong> bestätigen,
+  {{ g.differs|length }} anders einordnen als jetzt, {{ g.ambiguous|length }} sind mehrdeutig, bei
+  <strong>{{ g.none|length }}</strong> greift keine Regel{% if n_all %} – also {{ ((g.fills|length + g.ok|length) * 100 / n_all)|round|int }} % eindeutig erledigt{% endif %}.
+  {% if r.unscanned %}<br><small class="muted">{{ r.unscanned }} davon sind noch nicht auf Merkmale gelesen (läuft im Hintergrund).</small>{% endif %}</div>
+{% endif %}
 
 <div class="probe-sum">
   {% for key, text in GROUPS.items() %}{% set n = r.groups[key]|length %}
-  <a href="/rules/probe?gruppe={{ key }}{{ '&nur_angelegt=1' if nur_angelegt }}" class="probe-tile p-{{ key }} {{ 'active' if gruppe == key }} {{ 'zero' if not n }}">
+  <a href="/rules/probe?{{ query(gruppe=key) }}" class="probe-tile p-{{ key }} {{ 'active' if gruppe == key }} {{ 'zero' if not n }}">
     <strong>{{ n }}</strong><span>{{ text }}</span></a>
   {% endfor %}
 </div>
-<p class="muted"><small>{{ r.untouched }} von {{ r.total }} Dokumenten trifft keine Regel – dort entscheidet Paperless wie bisher
-  (eigene Zuordnungen, „automatisch“ oder gar nicht).
-  {% if r.unscanned %}{{ r.unscanned }} Dokumente sind noch nicht auf Merkmale gelesen – für sie kann „Korrespondent aus Text“ noch nichts sagen.{% endif %}
-  {% if r.hidden %}{{ r.hidden }} Dokumente hast du an Regeln als „passt so“ ausgeblendet – sie zählen hier nicht mit.{% endif %}</small></p>
+<p class="muted"><small>{% if not tag %}{% if r.unscanned %}{{ r.unscanned }} Dokumente sind noch nicht auf Merkmale gelesen – für sie kann „Korrespondent aus Text“ noch nichts sagen.{% endif %}
+  {% endif %}{% if r.hidden %}{{ r.hidden }} Dokumente hast du an Regeln als „passt so“ ausgeblendet – sie zählen hier nicht mit.{% endif %}</small></p>
 
 {% set items = r.groups[gruppe] %}
 <section class="card">
-  <h2>{{ GROUPS[gruppe] }} ({{ items|length }})</h2>
+  <h2>{{ GROUPS[gruppe] }} ({{ items|length }}){% if tag %} <small class="muted">· Tag „{{ tag }}“</small>{% endif %}</h2>
   {% if gruppe == 'ambiguous' %}<p class="muted">Bei mehreren passenden Korrespondenten nimmt Paperless einfach einen davon. Am besten das
     Merkmal, das bei beiden vorkommt, aus einer Regel entfernen (über den Regel-Link → „Alle Dokumente ansehen“).</p>
   {% elif gruppe == 'differs' %}<p class="muted">Hier würde Paperless heute etwas anderes eintragen als jetzt. Stimmt der jetzige Wert,
     ist die Regel zu weit gefasst (Merkmal prüfen); stimmt die Regel, war das Dokument falsch abgelegt – korrigieren über
     <a href="/rules/fehlzuordnungen">Mögliche Fehlzuordnungen</a> bzw. die Regel-Seite.</p>
   {% elif gruppe == 'fills' %}<p class="muted">Hier würde die Regel nur Fehlendes ergänzen – meist erwünscht. Für die vorhandenen Dokumente
-    nachholen: an der Regel „Auf bestehende anwenden …“ (wird vorgemerkt).</p>{% endif %}
+    nachholen: anhaken und unten „vormerken“ (oder an der Regel „Auf bestehende anwenden …“).</p>
+  {% elif gruppe == 'none' %}<p class="muted">Für diese Dokumente gibt es (noch) keine passende Regel – hier entscheidet Paperless wie bisher
+    (eigene Zuordnungen, „automatisch“ oder gar nicht). Wiederkehrende Absender darunter sind Kandidaten für eine neue Regel.</p>{% endif %}
+  {% set pickable = gruppe in ('fills', 'differs') %}
+  {% if items and pickable %}
+  <form method="post" action="/rules/probe" id="probe-form" class="actions bulk-bar">
+    <input type="hidden" name="tag" value="{{ tag }}"><input type="hidden" name="gruppe" value="{{ gruppe }}">
+    {% if nur_angelegt %}<input type="hidden" name="nur_angelegt" value="1">{% endif %}
+    <button class="small primary" title="Für die angehakten Dokumente vormerken, was die Regeln setzen würden (Spalte „käme heute neu“) – übertragen erst unter „Für Paperless“">Angehakte vormerken</button>
+    <button type="button" class="small link" onclick="document.querySelectorAll('input[form=probe-form]').forEach(c => c.checked = true)">alle anhaken</button>
+    <button type="button" class="small link" onclick="document.querySelectorAll('input[form=probe-form]').forEach(c => c.checked = false)">keine</button>
+  </form>
+  {% endif %}
   {% if items %}
   <div class="table-wrap"><table class="list probe-list">
-    <thead><tr><th>Dokument</th><th>jetzt</th><th>käme heute neu</th><th class="hide-sm">wegen</th></tr></thead>
+    <thead><tr>{% if pickable %}<th></th>{% endif %}<th>Dokument</th><th>jetzt</th><th>käme heute neu</th><th class="hide-sm">wegen</th></tr></thead>
     <tbody>
     {% for e in items[:300] %}
       <tr>
+        {% if pickable %}<td><input type="checkbox" name="pick" value="{{ e.id }}" form="probe-form" {{ 'checked' if gruppe == 'fills' }} aria-label="auswählen"></td>{% endif %}
         <td><a href="/documents/{{ e.id }}">{{ e.title or ('#' ~ e.id) }}</a> {{ doclink(e.id) }}</td>
         <td><small>{{ e.correspondent or '– ohne –' }}{% if e.document_type %} · {{ e.document_type }}{% endif %}</small></td>
         <td><small>
@@ -50,7 +73,8 @@
           {% if e.corr_to %}<strong>{{ e.corr_to }}</strong>{% endif %}
           {% if e.type_to %}{{ ' · ' if e.corr_to }}Typ <strong>{{ e.type_to }}</strong>{% endif %}
           {% if e.add %}{{ ' · ' if e.corr_to or e.type_to }}+ {{ e.add|join(', ') }}{% endif %}
-          {% if not (e.problems or e.corr_to or e.type_to or e.add) %}<span class="ok">wie jetzt</span>{% endif %}</small></td>
+          {% if gruppe == 'none' %}<span class="muted">{{ 'keine Regel' if e.scanned else 'noch nicht gelesen' }}</span>
+          {% elif not (e.problems or e.corr_to or e.type_to or e.add) %}<span class="ok">wie jetzt</span>{% endif %}</small></td>
         <td class="hide-sm"><small>{% for rule in e.rules %}<a href="/rules/{{ rule.id }}/docs">{{ rule.label }}</a>{% if rule.terms %}
           <span class="muted">({{ rule.terms|map('term')|join(', ') }})</span>{% endif %}{% if rule.state == 'approved' %} <span class="muted">· freigegeben</span>{% endif %}{{ '; ' if not loop.last }}{% endfor %}</small></td>
       </tr>

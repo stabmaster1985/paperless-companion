@@ -1030,3 +1030,23 @@ def test_probe_rules_on_existing_documents(client):
     assert "nur auf <strong>neu eingehende</strong>" in page and "Brief 743" in page  # Mehrdeutige zuerst
     assert "Brief 740" in client.get("/rules/probe?gruppe=differs").text
     assert "Brief 743" not in client.get("/rules/probe?gruppe=ambiguous&nur_angelegt=1").text
+    # Nur die Inbox: wie gut würden die Regeln sie einsortieren? Ergänzungen gleich vormerken
+    with session_scope() as s:
+        for doc_id in (742, 743, 701):
+            s.get(Document, doc_id).tags = [*s.get(Document, doc_id).tags, "Inbox"]
+        add_text_doc(s, 744, None, "Brief ohne Merkmale")
+        s.get(Document, 744).tags = ["Inbox"]
+    with session_scope() as s:
+        r = rule_proposals.probe(s, tag="inbox")
+        assert r["total"] == 4 and {k: {e["id"] for e in v} for k, v in r["groups"].items()} == {
+            "ambiguous": {743}, "differs": set(), "fills": {742, 701}, "ok": set(), "none": {744}}
+    page = client.get("/rules/probe?tag=Inbox").text
+    assert "4 Dokumente mit Tag „Inbox“" in page and "50 % eindeutig erledigt" in page and 'value="742"' in page
+    assert "Nur „Inbox“" in client.get("/rules/probe").text
+    r = client.post("/rules/probe", data={"tag": "Inbox", "gruppe": "fills", "pick": ["742", "701", "743"]})
+    assert "Für 2 Dokumente vorgemerkt" in r.text  # mehrdeutige nie
+    with session_scope() as s:
+        assert s.get(Document, 742).meta_accepted["correspondent"]["value"] == "Energie Nord"
+        assert s.get(Document, 701).meta_accepted["tag:Strom"]["source"] == "rule"
+        assert not (s.get(Document, 743).meta_accepted or {}).get("correspondent")
+        assert {e["id"] for e in rule_proposals.probe(s, tag="Inbox")["groups"]["ok"]} == {742, 701}  # jetzt passend

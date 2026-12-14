@@ -209,10 +209,13 @@ def register(app, ctx):
                           [(k, v) for k, v in (("tag", tag), ("jetzt", jetzt), ("ziel", ziel), ("art", art)) if v]))
 
     @app.get("/rules/probe", response_class=HTMLResponse)
-    def rules_probe(request: Request, nur_angelegt: str = "", gruppe: str = "", session: Session = Depends(get_session)):
+    def rules_probe(request: Request, nur_angelegt: str = "", gruppe: str = "", tag: str = "", msg: str = "",
+                    session: Session = Depends(get_session)):
         """Probe: Wie würden alle angelegten (und freigegebenen) Regeln zusammen die vorhandenen Dokumente einstufen?
-        Nur lesend – Paperless wendet Regeln ohnehin nur auf neu eingehende Dokumente an."""
-        result = rule_proposals.probe(session, with_approved=not nur_angelegt)
+        Nur lesend – Paperless wendet Regeln ohnehin nur auf neu eingehende Dokumente an. Mit `tag` z.B. nur die Inbox."""
+        docs = rule_proposals.archive(session)
+        tag_counts = Counter(t for d in docs for t in d["tags"])
+        result = rule_proposals.probe(session, with_approved=not nur_angelegt, docs=docs, tag=tag.strip())
         # Zuordnungen in Paperless, die nicht aus diesen Regeln stammen (kann die Probe nicht nachrechnen)
         targets = set()
         for p in session.scalars(select(RuleProposal).where(RuleProposal.state.in_(("approved", "created")))):
@@ -229,10 +232,28 @@ def register(app, ctx):
             paperless.close()
         foreign = [m for m in paperless_rules.matchings(existing) if (m["kind"], m["name"].lower()) not in targets]
         if gruppe not in rule_proposals.PROBE_GROUPS:
-            gruppe = next((k for k in ("ambiguous", "differs", "fills") if result["groups"][k]), "ok")
+            # bei einem Tag (z.B. Inbox) geht es ums Einsortieren: zuerst, was die Regeln ergänzen würden
+            order = ("fills", "ambiguous", "differs") if tag.strip() else ("ambiguous", "differs", "fills")
+            gruppe = next((k for k in order if result["groups"][k]), "ok")
+        inbox = next((t for t in tag_counts if t.lower() == "inbox"), None)
+        query = lambda **kw: urlencode([(k, v) for k, v in {"nur_angelegt": "1" if nur_angelegt else "", "tag": tag,  # noqa: E731
+                                                            "gruppe": gruppe, **kw}.items() if v])
         return render(request, "rule_probe.html", r=result, gruppe=gruppe, GROUPS=rule_proposals.PROBE_GROUPS,
                       nur_angelegt=bool(nur_angelegt), foreign=foreign, pl_errors="; ".join(existing["errors"]),
-                      term_label=identifiers.term_label)
+                      term_label=identifiers.term_label, tag=tag.strip(), inbox=inbox, msg=msg, query=query,
+                      tag_choices=sorted(tag_counts.items(), key=lambda x: (-x[1], x[0].lower()))[:60])
+
+    @app.post("/rules/probe")
+    async def rules_probe_apply(request: Request, session: Session = Depends(get_session)):
+        """Angehakte aus „würde ergänzen“/„weicht ab“: das, was die Regeln setzen würden, vormerken (nur im Companion)."""
+        form = await request.form(max_fields=MAX_FORM_FIELDS)
+        ids = [int(v) for v in form.getlist("pick") if str(v).isdigit()]
+        nur, tag, gruppe = str(form.get("nur_angelegt") or ""), str(form.get("tag") or ""), str(form.get("gruppe") or "")
+        n = rule_proposals.apply_probe(session, ids, with_approved=not nur, tag=tag) if ids else 0
+        msg = (f"Für {n} Dokument{'e' if n != 1 else ''} vorgemerkt, was die Regeln setzen würden – übertragen unter „Für Paperless“"
+               if ids else "Nichts angehakt")
+        query = urlencode([(k, v) for k, v in (("nur_angelegt", nur), ("tag", tag), ("gruppe", gruppe), ("msg", msg)) if v])
+        return RedirectResponse(f"/rules/probe?{query}", status_code=303)
 
     @app.post("/rules/fehlzuordnungen")
     async def rules_mismatches_act(request: Request, session: Session = Depends(get_session)):

@@ -91,7 +91,10 @@ vorhandene ändern sich durch Freigeben oder Anlegen nicht. Die Probe (Knopf obe
 wie jedes vorhandene Dokument mit allen angelegten und freigegebenen Regeln zusammen eingestuft würde, käme es heute neu:
 erst „Korrespondent aus Text“, dann mit diesem Korrespondenten die Regeln für Tags/Typ. Ergebnis in vier Gruppen:
 **mehrdeutig** (mehrere Regeln wollen verschiedene Korrespondenten/Typen – Paperless nähme irgendeinen), **weicht ab**,
-**würde ergänzen** und **passt**. Wahlweise nur mit den schon angelegten Regeln. Zuordnungen in Paperless, die nicht aus
+**würde ergänzen**, **passt** und **keine Regel greift**. Wahlweise nur mit den schon angelegten Regeln. Mit dem Filter
+**„Nur Dokumente mit Tag“** (Knopf „Nur Inbox“) siehst du, wie gut die Regeln die noch nicht einsortierten Dokumente
+einordnen würden („… % eindeutig erledigt“); angehakte Ergänzungen lassen sich gleich vormerken (übertragen wie immer
+erst unter „Für Paperless“, mehrdeutige nie). Zuordnungen in Paperless, die nicht aus
 diesen Regeln stammen (z.B. „automatisch“), werden aufgelistet, weil sie beim Eingang mitkonkurrieren. Nur lesend.
 
 ![Probe: Regeln auf vorhandene Dokumente](docs/screenshots/regel-probe.png)
