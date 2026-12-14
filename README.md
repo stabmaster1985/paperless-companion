@@ -92,7 +92,7 @@ Regelseite) rechnet trotzdem aus,
 wie jedes vorhandene Dokument mit allen angelegten und freigegebenen Regeln zusammen eingestuft würde, käme es heute neu:
 erst „Korrespondent aus Text“, dann mit diesem Korrespondenten die Regeln für Tags/Typ. Ergebnis in vier Gruppen:
 **mehrdeutig** (mehrere Regeln wollen verschiedene Korrespondenten/Typen – Paperless nähme irgendeinen), **weicht ab**,
-**würde ergänzen**, **passt** und **keine Regel greift**. Wahlweise nur mit den schon angelegten Regeln oder auch mit den offenen Vorschlägen (zum Ausprobieren vor dem Freigeben). Mit dem Filter
+**würde ergänzen**, **passt** und **nicht erkannt** (keine Regel greift – das heißt nicht „richtig“, sondern das Dokument bliebe, wie es ist; der Grund steht dabei: ohne bekanntes Merkmal, Regel des Absenders erkennt es nicht, keine Regel für diesen Absender oder noch nicht gelesen). Wahlweise nur mit den schon angelegten Regeln oder auch mit den offenen Vorschlägen (zum Ausprobieren vor dem Freigeben). Mit dem Filter
 **„Nur Dokumente mit Tag“** (Knopf „Nur Inbox“) siehst du, wie gut die Regeln die noch nicht einsortierten Dokumente
 einordnen würden („… % eindeutig erledigt“); angehakte Ergänzungen lassen sich gleich vormerken (übertragen wie immer
 erst unter „Für Paperless“, mehrdeutige nie). Zuordnungen in Paperless, die nicht aus

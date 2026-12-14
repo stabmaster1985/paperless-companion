@@ -1019,3 +1019,4 @@ button .info-dot:hover, a .info-dot:hover, summary .info-dot:hover { opacity: 1;
 .probe-tile.p-fills { border-left-color: #1d4ed8; }
 .probe-tile.p-ok { border-left-color: #17845f; }
 .mm-filter select[name=umfang] { max-width: none; width: auto; }
+.probe-why { margin: .2rem 0 .8rem; padding-left: 1.2rem; font-size: .92rem; } .probe-why li { margin: .2rem 0; }

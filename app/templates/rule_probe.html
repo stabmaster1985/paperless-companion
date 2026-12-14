@@ -24,8 +24,8 @@
 {% if tag %}{% set g = r.groups %}{% set n_all = r.total %}
 <div class="notice"><strong>{{ n_all }} Dokumente mit Tag „{{ tag }}“:</strong>
   die Regeln würden <strong>{{ g.fills|length }}</strong> einordnen bzw. ergänzen und <strong>{{ g.ok|length }}</strong> bestätigen,
-  {{ g.differs|length }} anders einordnen als jetzt, {{ g.ambiguous|length }} sind mehrdeutig, bei
-  <strong>{{ g.none|length }}</strong> greift keine Regel{% if n_all %} – also {{ ((g.fills|length + g.ok|length) * 100 / n_all)|round|int }} % eindeutig erledigt{% endif %}.
+  {{ g.differs|length }} anders einordnen als jetzt, {{ g.ambiguous|length }} sind mehrdeutig,
+  <strong>{{ g.none|length }}</strong> erkennt keine Regel (bleiben, wie sie sind){% if n_all %} – also {{ ((g.fills|length + g.ok|length) * 100 / n_all)|round|int }} % eindeutig erledigt{% endif %}.
   {% if r.unscanned %}<br><small class="muted">{{ r.unscanned }} davon sind noch nicht auf Merkmale gelesen (läuft im Hintergrund).</small>{% endif %}</div>
 {% endif %}
 
@@ -48,8 +48,18 @@
     <a href="/rules/fehlzuordnungen">Mögliche Fehlzuordnungen</a> bzw. die Regel-Seite.</p>
   {% elif gruppe == 'fills' %}<p class="muted">Hier würde die Regel nur Fehlendes ergänzen – meist erwünscht. Für die vorhandenen Dokumente
     nachholen: anhaken und unten „vormerken“ (oder an der Regel „Auf bestehende anwenden …“).</p>
-  {% elif gruppe == 'none' %}<p class="muted">Für diese Dokumente gibt es (noch) keine passende Regel – hier entscheidet Paperless wie bisher
-    (eigene Zuordnungen, „automatisch“ oder gar nicht). Wiederkehrende Absender darunter sind Kandidaten für eine neue Regel.</p>{% endif %}
+  {% elif gruppe == 'none' %}<p class="muted"><strong>Nicht erkannt heißt nicht „richtig“:</strong> Hier greift keine Regel, das Dokument
+    bliebe einfach, wie es ist (in Paperless entscheiden dann eigene Zuordnungen, „automatisch“ oder niemand). Was schon stimmt
+    <em>und</em> von einer Regel erkannt wird, steht unter „Passt“.</p>
+  {% set w = r.why %}
+  <ul class="probe-why">
+    {% if w.empty %}<li><strong>{{ w.empty }}</strong> bleiben ohne Korrespondent – kein bekanntes Merkmal im Text. Wiederkehrende Absender darunter
+      brauchen eine Regel bzw. ein Merkmal (an einer Regel „Merkmal ergänzen“).</li>{% endif %}
+    {% if w.missed %}<li><strong>{{ w.missed }}</strong> haben einen Korrespondenten mit Regel, die sie aber nicht erkennt (andere IBAN,
+      Brief ohne Kundennummer …). Ob der Korrespondent stimmt, prüft die Probe hier nicht – über den Regel-Link ein weiteres Merkmal ergänzen.</li>{% endif %}
+    {% if w.no_rule %}<li><strong>{{ w.no_rule }}</strong> haben einen Korrespondenten, für den es keine Regel gibt – ob er stimmt, kann die Probe nicht sagen.</li>{% endif %}
+    {% if w.unscanned %}<li><strong>{{ w.unscanned }}</strong> sind noch nicht auf Merkmale gelesen (läuft im Hintergrund).</li>{% endif %}
+  </ul>{% endif %}
   {% set pickable = gruppe in ('fills', 'differs') %}
   {% if items and pickable %}
   <form method="post" action="/rules/probe" id="probe-form" class="actions bulk-bar">
@@ -74,7 +84,7 @@
           {% if e.corr_to %}<strong>{{ e.corr_to }}</strong>{% endif %}
           {% if e.type_to %}{{ ' · ' if e.corr_to }}Typ <strong>{{ e.type_to }}</strong>{% endif %}
           {% if e.add %}{{ ' · ' if e.corr_to or e.type_to }}+ {{ e.add|join(', ') }}{% endif %}
-          {% if gruppe == 'none' %}<span class="muted">{{ 'keine Regel' if e.scanned else 'noch nicht gelesen' }}</span>
+          {% if gruppe == 'none' %}<span class="{{ 'bad' if e.why in ('missed', 'empty') else 'muted' }}">{{ e.reason }}</span>
           {% elif not (e.problems or e.corr_to or e.type_to or e.add) %}<span class="ok">wie jetzt</span>{% endif %}</small></td>
         <td class="hide-sm"><small>{% for rule in e.rules %}<a href="/rules/{{ rule.id }}/docs">{{ rule.label }}</a>{% if rule.terms %}
           <span class="muted">({{ rule.terms|map('term')|join(', ') }})</span>{% endif %}{% if rule.state == 'approved' %} <span class="muted">· freigegeben</span>{% endif %}{{ '; ' if not loop.last }}{% endfor %}</small></td>

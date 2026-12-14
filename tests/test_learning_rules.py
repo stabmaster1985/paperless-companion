@@ -1045,7 +1045,17 @@ def test_probe_rules_on_existing_documents(client):
         r = rule_proposals.probe(s, tag="inbox")
         assert r["total"] == 4 and {k: {e["id"] for e in v} for k, v in r["groups"].items()} == {
             "ambiguous": {743}, "differs": set(), "fills": {742, 701}, "ok": set(), "none": {744}}
+        assert r["groups"]["none"][0]["why"] == "empty" and r["why"] == {"empty": 1}
+        # Nicht erkannt ≠ richtig: Grund je Dokument
+        add_text_doc(s, 745, "Energie Nord", "Brief ohne Merkmale")  # Regel für Energie Nord erkennt ihn nicht
+        add_text_doc(s, 746, "Bäckerei", "Brief ohne Merkmale")  # für diesen Absender gibt es keine Regel
+        s.add(Document(id=747, title="Brief 747", correspondent=None, tags=[]))  # noch nicht gelesen
+        s.flush()
+        why = {e["id"]: e["why"] for e in rule_proposals.probe(s)["groups"]["none"]}
+        assert why[745] == "missed" and why[746] == "no_rule" and why[747] == "unscanned"
     page = client.get("/rules/probe?tag=Inbox").text
+    assert "erkennt keine Regel" in client.get("/rules/probe?tag=Inbox&gruppe=none").text
+    assert "Nicht erkannt heißt nicht" in client.get("/rules/probe?gruppe=none").text
     assert "4 Dokumente mit Tag „Inbox“" in page and "50 % eindeutig erledigt" in page and 'value="742"' in page
     assert "Nur „Inbox“" in client.get("/rules/probe").text
     r = client.post("/rules/probe", data={"tag": "Inbox", "gruppe": "fills", "pick": ["742", "701", "743"]})

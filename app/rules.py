@@ -587,7 +587,7 @@ PROBE_GROUPS = {
     "differs": "Weicht ab – Regel setzt etwas anderes, als jetzt eingetragen ist",
     "fills": "Würde ergänzen – Korrespondent, Tags oder Typ fehlen jetzt",
     "ok": "Passt – Regel greift und alles stimmt schon",
-    "none": "Keine Regel greift – Paperless entscheidet wie bisher",
+    "none": "Nicht erkannt – keine Regel greift, bleibt wie jetzt",
 }
 
 
@@ -609,6 +609,7 @@ def probe(session: Session, with_approved: bool = True, docs: list[dict] | None 
     content = [p for p in rules if (p.trigger or "correspondent") == "content"]
     others = [p for p in rules if (p.trigger or "correspondent") != "content"]
     hidden = {p.id: exceptions(session, p) for p in rules}
+    by_corr = {p.condition: p for p in content}
     docs = docs if docs is not None else archive(session)
     if tag:  # z.B. nur die Inbox: wie gut würden die Regeln die noch nicht einsortierten Dokumente einordnen?
         docs = [d for d in docs if any(t.lower() == tag.lower() for t in d["tags"])]
@@ -626,9 +627,21 @@ def probe(session: Session, with_approved: bool = True, docs: list[dict] | None 
                   and d["id"] not in hidden[p.id]]
         if not hits and not fired2:
             untouched += 1
+            # Warum greift nichts? Nicht erkannt heißt nicht „richtig“ – das Dokument bleibt einfach, wie es ist.
+            own_rule = by_corr.get(d["correspondent"]) if d["correspondent"] else None
+            if not d["scanned"]:
+                why, reason = "unscanned", "noch nicht auf Merkmale gelesen – kann noch nichts sagen"
+            elif own_rule is not None:
+                why, reason = "missed", f"Regel für „{d['correspondent']}“ erkennt es nicht – keines ihrer Merkmale im Text"
+            elif d["correspondent"]:
+                why, reason = "no_rule", f"für „{d['correspondent']}“ gibt es keine Regel – bleibt wie jetzt"
+            else:
+                why, reason = "empty", "bleibt ohne Korrespondent – kein bekanntes Merkmal im Text"
             groups["none"].append({"id": d["id"], "title": d["title"], "correspondent": d["correspondent"],
                                    "document_type": d["document_type"], "tags": d["tags"], "corr_to": None, "type_to": None,
-                                   "add": [], "problems": [], "rules": [], "scanned": d["scanned"]})
+                                   "add": [], "problems": [], "scanned": d["scanned"], "why": why, "reason": reason,
+                                   "rules": [{"id": own_rule.id, "label": label(own_rule), "state": own_rule.state, "terms": []}]
+                                   if own_rule is not None else []})
             continue
         have = {t.lower() for t in d["tags"]}
         add = list(dict.fromkeys(t for p in fired2 for t in p.tags or [] if t.lower() not in have))
@@ -656,8 +669,9 @@ def probe(session: Session, with_approved: bool = True, docs: list[dict] | None 
     for kind in groups:
         groups[kind].sort(key=lambda e: ((e["correspondent"] or "").lower(), e["id"]))
     skipped = sum(len(v) for v in hidden.values())
+    why = Counter(e["why"] for e in groups["none"])
     return {"groups": groups, "rules": len(rules), "content_rules": len(content), "untouched": untouched,
-            "unscanned": unscanned, "hidden": skipped, "total": len(docs)}
+            "unscanned": unscanned, "hidden": skipped, "total": len(docs), "why": dict(why)}
 
 
 def apply_probe(session: Session, doc_ids: list[int], with_approved: bool = True, tag: str = "", scope: str = "") -> int:
