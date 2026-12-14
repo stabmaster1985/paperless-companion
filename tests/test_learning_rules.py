@@ -991,3 +991,42 @@ def test_mismatch_overview(client):
         assert s.get(Document, 740).meta_accepted["correspondent"]["value"] == "Stadtwerke"
         assert s.get(Document, 742).meta_accepted["correspondent"]["value"] == "Energie Nord"
     assert "Keine möglichen Fehlzuordnungen" in client.get("/rules/fehlzuordnungen").text
+
+
+def test_probe_rules_on_existing_documents(client):
+    """Probe: alle angelegten/freigegebenen Regeln zusammen auf die vorhandenen Dokumente – mehrdeutig, abweichend,
+    ergänzend, passt. Nur lesend."""
+    from sqlalchemy import select
+
+    rule_proposals = rules
+    TEXT_EV = "Energie Nord AG · www.energie-nord.de · IBAN DE12 5001 0517 0648 4898 90 · Kundennummer: 9988-77"
+    with session_scope() as s:
+        for i in range(8):
+            add_text_doc(s, 700 + i, "Stadtwerke", TEXT_SW)
+            add_text_doc(s, 720 + i, "Energie Nord", TEXT_EV)
+        add_text_doc(s, 740, "Energie Nord", TEXT_SW)  # weicht ab: Regel sagt Stadtwerke
+        add_text_doc(s, 742, None, TEXT_EV)  # würde ergänzt
+        add_text_doc(s, 743, None, TEXT_SW + " " + TEXT_EV)  # beide Regeln: mehrdeutig
+    assert "Probe: Regeln" not in client.get("/rules").text  # noch nichts freigegeben
+    with session_scope() as s:
+        for p in s.scalars(select(RuleProposal).where(RuleProposal.trigger == "content")):
+            p.state = "created" if p.condition == "Stadtwerke" else "approved"
+        s.add(RuleProposal(correspondent="Stadtwerke", trigger="correspondent", condition="Stadtwerke", tags=["Strom"],
+                           state="created"))
+        s.get(Document, 700).tags = ["Strom"]
+    assert "Probe: Regeln auf vorhandene Dokumente" in client.get("/rules").text
+    with session_scope() as s:
+        r = rule_proposals.probe(s)
+        g = {k: {e["id"]: e for e in v} for k, v in r["groups"].items()}
+        assert set(g["ambiguous"]) == {743} and "Energie Nord / Stadtwerke" in g["ambiguous"][743]["problems"][0]
+        assert set(g["differs"]) == {740} and g["differs"][740]["corr_to"] == "Stadtwerke"
+        assert g["differs"][740]["add"] == ["Strom"]  # Stufe 2 mit dem Korrespondenten aus Stufe 1
+        assert 742 in g["fills"] and g["fills"][742]["corr_to"] == "Energie Nord"
+        assert 701 in g["fills"] and g["fills"][701]["add"] == ["Strom"] and 700 in g["ok"]
+        assert 720 in g["ok"]
+        only_created = {k: {e["id"] for e in v} for k, v in rule_proposals.probe(s, with_approved=False)["groups"].items()}
+        assert 742 not in only_created["fills"] and 743 not in only_created["ambiguous"]  # Energie Nord nur freigegeben
+    page = client.get("/rules/probe").text
+    assert "nur auf <strong>neu eingehende</strong>" in page and "Brief 743" in page  # Mehrdeutige zuerst
+    assert "Brief 740" in client.get("/rules/probe?gruppe=differs").text
+    assert "Brief 743" not in client.get("/rules/probe?gruppe=ambiguous&nur_angelegt=1").text

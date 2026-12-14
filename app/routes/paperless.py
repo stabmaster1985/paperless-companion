@@ -208,6 +208,32 @@ def register(app, ctx):
                       back_url="/rules/fehlzuordnungen?" + urlencode(
                           [(k, v) for k, v in (("tag", tag), ("jetzt", jetzt), ("ziel", ziel), ("art", art)) if v]))
 
+    @app.get("/rules/probe", response_class=HTMLResponse)
+    def rules_probe(request: Request, nur_angelegt: str = "", gruppe: str = "", session: Session = Depends(get_session)):
+        """Probe: Wie würden alle angelegten (und freigegebenen) Regeln zusammen die vorhandenen Dokumente einstufen?
+        Nur lesend – Paperless wendet Regeln ohnehin nur auf neu eingehende Dokumente an."""
+        result = rule_proposals.probe(session, with_approved=not nur_angelegt)
+        # Zuordnungen in Paperless, die nicht aus diesen Regeln stammen (kann die Probe nicht nachrechnen)
+        targets = set()
+        for p in session.scalars(select(RuleProposal).where(RuleProposal.state.in_(("approved", "created")))):
+            if (p.trigger or "correspondent") == "content":
+                targets.add(("Korrespondent", (p.condition or "").lower()))
+            elif p.trigger == "keyword":
+                targets |= {("Tag", t.lower()) for t in p.tags or []}
+                if p.document_type:
+                    targets.add(("Dokumenttyp", p.document_type.lower()))
+        paperless = make_paperless(settings, timeout=15)
+        try:
+            existing = paperless_rules.load(paperless)
+        finally:
+            paperless.close()
+        foreign = [m for m in paperless_rules.matchings(existing) if (m["kind"], m["name"].lower()) not in targets]
+        if gruppe not in rule_proposals.PROBE_GROUPS:
+            gruppe = next((k for k in ("ambiguous", "differs", "fills") if result["groups"][k]), "ok")
+        return render(request, "rule_probe.html", r=result, gruppe=gruppe, GROUPS=rule_proposals.PROBE_GROUPS,
+                      nur_angelegt=bool(nur_angelegt), foreign=foreign, pl_errors="; ".join(existing["errors"]),
+                      term_label=identifiers.term_label)
+
     @app.post("/rules/fehlzuordnungen")
     async def rules_mismatches_act(request: Request, session: Session = Depends(get_session)):
         """Angehakte: den vorgeschlagenen Absender vormerken oder als „passt so“ ausblenden (je Regel)."""

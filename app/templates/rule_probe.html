@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "macros.html" import doclink %}
+{% block content %}
+<div class="head">
+  <h1>Probe: Regeln auf vorhandene Dokumente</h1>
+  <a class="button small" href="/rules#proposals">← Regeln</a>
+</div>
+<div class="notice"><strong>Gut zu wissen:</strong> Paperless wendet Zuordnungen und Workflows nur auf <strong>neu eingehende</strong>
+  Dokumente an. Vorhandene ändern sich durch Freigeben oder Anlegen nicht. Diese Probe rechnet trotzdem aus, wie jedes vorhandene
+  Dokument eingestuft würde, käme es heute neu – mit allen {{ 'angelegten' if nur_angelegt else 'angelegten und freigegebenen' }}
+  Regeln zusammen ({{ r.rules }}). Sie ist nur lesend; es wird nichts geändert oder vorgemerkt.</div>
+
+<form method="get" action="/rules/probe" class="filters">
+  <label class="check"><input type="checkbox" name="nur_angelegt" value="1" {{ 'checked' if nur_angelegt }} onchange="this.form.submit()">
+    nur in Paperless angelegte Regeln (ohne bloß freigegebene)</label>
+  <noscript><button class="small">Neu rechnen</button></noscript>
+</form>
+
+<div class="probe-sum">
+  {% for key, text in GROUPS.items() %}{% set n = r.groups[key]|length %}
+  <a href="/rules/probe?gruppe={{ key }}{{ '&nur_angelegt=1' if nur_angelegt }}" class="probe-tile p-{{ key }} {{ 'active' if gruppe == key }} {{ 'zero' if not n }}">
+    <strong>{{ n }}</strong><span>{{ text }}</span></a>
+  {% endfor %}
+</div>
+<p class="muted"><small>{{ r.untouched }} von {{ r.total }} Dokumenten trifft keine Regel – dort entscheidet Paperless wie bisher
+  (eigene Zuordnungen, „automatisch“ oder gar nicht).
+  {% if r.unscanned %}{{ r.unscanned }} Dokumente sind noch nicht auf Merkmale gelesen – für sie kann „Korrespondent aus Text“ noch nichts sagen.{% endif %}
+  {% if r.hidden %}{{ r.hidden }} Dokumente hast du an Regeln als „passt so“ ausgeblendet – sie zählen hier nicht mit.{% endif %}</small></p>
+
+{% set items = r.groups[gruppe] %}
+<section class="card">
+  <h2>{{ GROUPS[gruppe] }} ({{ items|length }})</h2>
+  {% if gruppe == 'ambiguous' %}<p class="muted">Bei mehreren passenden Korrespondenten nimmt Paperless einfach einen davon. Am besten das
+    Merkmal, das bei beiden vorkommt, aus einer Regel entfernen (über den Regel-Link → „Alle Dokumente ansehen“).</p>
+  {% elif gruppe == 'differs' %}<p class="muted">Hier würde Paperless heute etwas anderes eintragen als jetzt. Stimmt der jetzige Wert,
+    ist die Regel zu weit gefasst (Merkmal prüfen); stimmt die Regel, war das Dokument falsch abgelegt – korrigieren über
+    <a href="/rules/fehlzuordnungen">Mögliche Fehlzuordnungen</a> bzw. die Regel-Seite.</p>
+  {% elif gruppe == 'fills' %}<p class="muted">Hier würde die Regel nur Fehlendes ergänzen – meist erwünscht. Für die vorhandenen Dokumente
+    nachholen: an der Regel „Auf bestehende anwenden …“ (wird vorgemerkt).</p>{% endif %}
+  {% if items %}
+  <div class="table-wrap"><table class="list probe-list">
+    <thead><tr><th>Dokument</th><th>jetzt</th><th>käme heute neu</th><th class="hide-sm">wegen</th></tr></thead>
+    <tbody>
+    {% for e in items[:300] %}
+      <tr>
+        <td><a href="/documents/{{ e.id }}">{{ e.title or ('#' ~ e.id) }}</a> {{ doclink(e.id) }}</td>
+        <td><small>{{ e.correspondent or '– ohne –' }}{% if e.document_type %} · {{ e.document_type }}{% endif %}</small></td>
+        <td><small>
+          {% for pr in e.problems %}<span class="bad">{{ pr }}</span><br>{% endfor %}
+          {% if e.corr_to %}<strong>{{ e.corr_to }}</strong>{% endif %}
+          {% if e.type_to %}{{ ' · ' if e.corr_to }}Typ <strong>{{ e.type_to }}</strong>{% endif %}
+          {% if e.add %}{{ ' · ' if e.corr_to or e.type_to }}+ {{ e.add|join(', ') }}{% endif %}
+          {% if not (e.problems or e.corr_to or e.type_to or e.add) %}<span class="ok">wie jetzt</span>{% endif %}</small></td>
+        <td class="hide-sm"><small>{% for rule in e.rules %}<a href="/rules/{{ rule.id }}/docs">{{ rule.label }}</a>{% if rule.terms %}
+          <span class="muted">({{ rule.terms|map('term')|join(', ') }})</span>{% endif %}{% if rule.state == 'approved' %} <span class="muted">· freigegeben</span>{% endif %}{{ '; ' if not loop.last }}{% endfor %}</small></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if items|length > 300 %}<p class="muted">… und {{ items|length - 300 }} weitere.</p>{% endif %}
+  {% else %}<p class="empty">Keine Dokumente in dieser Gruppe.</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>Was die Probe nicht nachrechnen kann</h2>
+  <ul>
+    <li>„Korrespondent aus Text“ prüft die Merkmale, die der Companion im Text gefunden hat (IBAN, USt-IdNr., Domain, eigene Texte).
+      Paperless sucht mit dem gleichen Muster im ganzen Text – bei schlecht erkanntem Text (OCR) können beide leicht abweichen.</li>
+    <li>Stichwort-Regeln prüft die Probe im Titel, Paperless im ganzen Text.</li>
+    {% if foreign %}<li>{{ foreign|length }} weitere Zuordnungen in Paperless stammen nicht aus diesen Regeln
+      {%- if foreign|selectattr('algorithm', 'equalto', 6)|list %}, davon {{ (foreign|selectattr('algorithm', 'equalto', 6)|list)|length }} „automatisch (lernend)“{% endif %}.
+      Sie greifen beim Eingang zusätzlich und können mit den Regeln konkurrieren:
+      <details><summary class="muted">anzeigen</summary><ul class="plain">
+        {% for m in foreign %}<li><small>{{ m.kind }} <strong>{{ m.name }}</strong>: {{ m.algorithm_label }}{% if m.match %} „{{ m.match|truncate(80) }}“{% endif %}</small></li>{% endfor %}
+      </ul></details></li>{% endif %}
+    {% if pl_errors %}<li class="bad">Paperless nicht vollständig lesbar: {{ pl_errors }}</li>{% endif %}
+  </ul>
+</section>
+{% endblock %}

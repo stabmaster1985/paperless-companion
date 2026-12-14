@@ -86,6 +86,16 @@ jetzigem und passendem Absender sowie Tag (z.B. „Inbox“); angehakte gesammel
 
 ![Mögliche Fehlzuordnungen](docs/screenshots/fehlzuordnungen.png)
 
+**Probe: Regeln auf vorhandene Dokumente** – Paperless wendet Zuordnungen und Workflows nur auf neu eingehende Dokumente an;
+vorhandene ändern sich durch Freigeben oder Anlegen nicht. Die Probe (Knopf oben auf der Regelseite) rechnet trotzdem aus,
+wie jedes vorhandene Dokument mit allen angelegten und freigegebenen Regeln zusammen eingestuft würde, käme es heute neu:
+erst „Korrespondent aus Text“, dann mit diesem Korrespondenten die Regeln für Tags/Typ. Ergebnis in vier Gruppen:
+**mehrdeutig** (mehrere Regeln wollen verschiedene Korrespondenten/Typen – Paperless nähme irgendeinen), **weicht ab**,
+**würde ergänzen** und **passt**. Wahlweise nur mit den schon angelegten Regeln. Zuordnungen in Paperless, die nicht aus
+diesen Regeln stammen (z.B. „automatisch“), werden aufgelistet, weil sie beim Eingang mitkonkurrieren. Nur lesend.
+
+![Probe: Regeln auf vorhandene Dokumente](docs/screenshots/regel-probe.png)
+
 **Rechnungen** – offen, bezahlt, überfällig; passende Abbuchungen aus Firefly III werden vorgeschlagen. Filter nach
 Absender und Datum (Rechnungsdatum, sonst Fälligkeit); angehakte Rechnungen lassen sich gesammelt als bezahlt markieren
 (am Fälligkeitstag, heute oder an einem Datum) oder wieder öffnen – praktisch, um alte Rechnungen schnell abzuhaken.

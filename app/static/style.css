@@ -1005,3 +1005,16 @@ button .info-dot:hover, a .info-dot:hover, summary .info-dot:hover { opacity: 1;
   border: 1px dashed var(--border, #ccc); border-radius: 8px; }
 .batch-box .batch-counts { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .35rem; }
 .batch-box .chip.muted { opacity: .55; }
+
+/* Probe: Regeln auf vorhandene Dokumente */
+.probe-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .6rem; margin: .8rem 0 .4rem; }
+.probe-tile { display: flex; flex-direction: column; gap: .2rem; padding: .6rem .8rem; border: 1px solid var(--border);
+  border-left-width: 4px; border-radius: 8px; background: var(--card, #fff); color: inherit; text-decoration: none; }
+.probe-tile strong { font-size: 1.5rem; line-height: 1.1; }
+.probe-tile span { font-size: .85rem; color: var(--muted, #666); }
+.probe-tile.active { box-shadow: 0 0 0 2px var(--accent, #17845f); }
+.probe-tile.zero { opacity: .55; }
+.probe-tile.p-ambiguous { border-left-color: #b91c1c; }
+.probe-tile.p-differs { border-left-color: #c2410c; }
+.probe-tile.p-fills { border-left-color: #1d4ed8; }
+.probe-tile.p-ok { border-left-color: #17845f; }

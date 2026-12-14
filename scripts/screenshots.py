@@ -452,6 +452,18 @@ def shoot(base: str) -> None:
         p.goto(base + "/rules/fehlzuordnungen")
         p.wait_for_timeout(300)
         p.screenshot(path=OUT / "fehlzuordnungen.png", clip={"x": 0, "y": 120, "width": 1280, "height": 520})
+        # Probe: Regeln „Korrespondent aus Text“ freigeben (über die Oberfläche) und auf die vorhandenen Dokumente rechnen
+        for _ in range(2):
+            p.goto(base + "/rules?trigger=content#proposals")
+            rule = p.locator("details.rule:has(button[value=approved])").first
+            if not rule.count():
+                break
+            rule.evaluate("d => d.open = true")
+            rule.locator("button[value=approved]").click()
+            p.wait_for_load_state()
+        p.goto(base + "/rules/probe")
+        p.wait_for_timeout(300)
+        p.screenshot(path=OUT / "regel-probe.png", clip={"x": 0, "y": 120, "width": 1280, "height": 640})
         p.close()
         browser.close()
 

@@ -580,3 +580,69 @@ def mismatches(session: Session, docs: list[dict] | None = None) -> list[dict]:
         # mehr übereinstimmende Merkmale zuerst; freigegebene/angelegte Regeln vor reinen Vorschlägen
         item["candidates"].sort(key=lambda c: (-len(c["terms"]), c["state"] == "proposed", c["correspondent"].lower()))
     return sorted(by_doc.values(), key=lambda i: (i["kind"] != "conflict", (i["correspondent"] or "").lower(), i["id"]))
+
+
+PROBE_GROUPS = {
+    "ambiguous": "Mehrdeutig – mehrere Regeln wollen Verschiedenes",
+    "differs": "Weicht ab – Regel setzt etwas anderes, als jetzt eingetragen ist",
+    "fills": "Würde ergänzen – Korrespondent, Tags oder Typ fehlen jetzt",
+    "ok": "Passt – Regel greift und alles stimmt schon",
+}
+
+
+def probe(session: Session, with_approved: bool = True, docs: list[dict] | None = None) -> dict:
+    """Probe: Wie würden die Regeln zusammen JEDES vorhandene Dokument einstufen, käme es heute neu in Paperless an?
+
+    Paperless wendet Zuordnungen und Workflows nur beim Eingang an – vorhandene Dokumente ändern sich nicht. Die Probe
+    rechnet es trotzdem nach: erst „Korrespondent aus Text“ (Stufe 1), dann mit diesem Korrespondenten die Regeln für
+    Tags/Typ (Stufe 2). Verglichen wird mit dem jetzigen Stand (Paperless + Vorgemerktes). Nur lesend.
+    """
+    states = ("created", "approved") if with_approved else ("created",)
+    rules = list(session.scalars(select(RuleProposal).where(RuleProposal.state.in_(states))))
+    content = [p for p in rules if (p.trigger or "correspondent") == "content"]
+    others = [p for p in rules if (p.trigger or "correspondent") != "content"]
+    hidden = {p.id: exceptions(session, p) for p in rules}
+    docs = docs if docs is not None else archive(session)
+    groups: dict[str, list[dict]] = {k: [] for k in PROBE_GROUPS}
+    untouched = unscanned = skipped = 0
+    for d in docs:
+        if not d["scanned"]:
+            unscanned += 1
+        hits = [p for p in content if d["terms"] & set(p.match_terms or []) and d["id"] not in hidden[p.id]]
+        corrs = sorted({p.condition for p in hits}, key=str.lower)
+        predicted = corrs[0] if len(corrs) == 1 else None
+        # Stufe 2 mit dem Korrespondenten, den Paperless nach Stufe 1 hätte (bei Mehrdeutigkeit: der jetzige)
+        stage = {**d, "correspondent": predicted or d["correspondent"]}
+        fired2 = [p for p in others if matches(p.trigger or "correspondent", p.condition or p.correspondent, stage)
+                  and d["id"] not in hidden[p.id]]
+        if not hits and not fired2:
+            untouched += 1
+            continue
+        have = {t.lower() for t in d["tags"]}
+        add = list(dict.fromkeys(t for p in fired2 for t in p.tags or [] if t.lower() not in have))
+        types = sorted({p.document_type for p in fired2 if p.document_type}, key=str.lower)
+        problems = []
+        if len(corrs) > 1:
+            problems.append("Korrespondent: " + " / ".join(corrs))
+        if len(types) > 1:
+            problems.append("Typ: " + " / ".join(types))
+        type_to = types[0] if len(types) == 1 and types[0] != d["document_type"] else None
+        corr_to = predicted if predicted and predicted != d["correspondent"] else None
+        entry = {"id": d["id"], "title": d["title"], "correspondent": d["correspondent"], "document_type": d["document_type"],
+                 "tags": d["tags"], "corr_to": corr_to, "type_to": type_to, "add": add, "problems": problems,
+                 "rules": [{"id": p.id, "label": label(p), "state": p.state,
+                            "terms": sorted(d["terms"] & set(p.match_terms or []))} for p in hits + fired2]}
+        if problems:
+            kind = "ambiguous"
+        elif (corr_to and d["correspondent"]) or (type_to and d["document_type"]):
+            kind = "differs"
+        elif corr_to or type_to or add:
+            kind = "fills"
+        else:
+            kind = "ok"
+        groups[kind].append(entry)
+    for kind in groups:
+        groups[kind].sort(key=lambda e: ((e["correspondent"] or "").lower(), e["id"]))
+    skipped = sum(len(v) for v in hidden.values())
+    return {"groups": groups, "rules": len(rules), "content_rules": len(content), "untouched": untouched,
+            "unscanned": unscanned, "hidden": skipped, "total": len(docs)}
